@@ -1,0 +1,65 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+env:
+  DAY_CLI_VERSION: "0.7.1"
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    env:
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: 'latest'
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      # Restore Rust first so its post-job binary cleanup runs AFTER day-cli
+      # has been saved by actions/cache (post steps run in reverse order).
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cache day-cli binary
+        uses: actions/cache@v4
+        id: cache-day
+        with:
+          path: ~/.cargo/bin/day
+          key: ${{ runner.os }}-day-cli-${{ env.DAY_CLI_VERSION }}
+
+      - name: Install day-cli
+        if: steps.cache-day.outputs.cache-hit != 'true'
+        run: cargo install day-cli --version ${{ env.DAY_CLI_VERSION }} --locked
+
+      - name: Check workspace
+        run: cargo check --workspace --locked
+
+      - name: Test app
+        run: cargo test -p openschool --tests --locked
+
+      - name: Test API
+        run: cargo test -p openschool-api --lib --locked
+
+      - name: Build and Pack iOS App
+        run: day pack -t ios-uikit --profile release --no-sign --verbose
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: build/day/dist/*.ipa
+          retention-days: 7
