@@ -96,7 +96,10 @@ impl Auth {
                 if let Some(err) = extract_login_error(&body) {
                     return Err(err);
                 }
-                return Err("Неверное имя пользователя или пароль".to_string());
+                match extract_meta_refresh(&body) {
+                    Some(next) => next,
+                    None => return Err("Неверное имя пользователя или пароль".to_string()),
+                }
             }
         };
         let callback_url = decode_entities(&callback_raw);
@@ -117,10 +120,15 @@ impl Auth {
                 Some(loc) => loc.to_string(),
                 None => {
                     let body = resp4.text().unwrap_or_default();
-                    return Err(format!(
-                        "Шаг 4: сервер не вернул Location. Ответ: {}",
-                        &body[..body.len().min(300)]
-                    ));
+                    match extract_meta_refresh(&body) {
+                        Some(next) => next,
+                        None => {
+                            return Err(format!(
+                                "Шаг 4: сервер не вернул Location. Ответ: {}",
+                                &body[..body.len().min(300)]
+                            ))
+                        }
+                    }
                 }
             };
         let diary_callback_url = decode_entities(&diary_callback_raw);
@@ -140,10 +148,15 @@ impl Auth {
                 Some(loc) => loc.to_string(),
                 None => {
                     let body = resp5.text().unwrap_or_default();
-                    return Err(format!(
-                        "Шаг 5: сервер не вернул Location. Ответ: {}",
-                        &body[..body.len().min(300)]
-                    ));
+                    match extract_meta_refresh(&body) {
+                        Some(next) => next,
+                        None => {
+                            return Err(format!(
+                                "Шаг 5: сервер не вернул Location. Ответ: {}",
+                                &body[..body.len().min(300)]
+                            ))
+                        }
+                    }
                 }
             };
         let preauth_redirect = decode_entities(&preauth_redirect_raw);
@@ -414,6 +427,32 @@ fn extract_uuid(url: &str) -> Option<String> {
     Some(caps.get(1)?.as_str().to_string())
 }
 
+/// Промежуточная страница «Выполняется вход»: школа отвечает не редиректом, а HTML с
+/// `<meta http-equiv="refresh" content="1;url=...">`. Браузер исполняет её сам, поэтому
+/// веб-вход работает, а клиент, читающий только `Location`, обрывался на шагах 4 и 5.
+fn extract_meta_refresh(html: &str) -> Option<String> {
+    let tag_re = regex::Regex::new(r"(?is)<meta\b[^>]*>").ok()?;
+    let content_re = regex::Regex::new(r#"(?is)content\s*=\s*["']([^"']*)["']"#).ok()?;
+    for tag in tag_re.find_iter(html) {
+        let tag = tag.as_str();
+        if !tag.to_ascii_lowercase().contains("refresh") {
+            continue;
+        }
+        let Some(caps) = content_re.captures(tag) else {
+            continue;
+        };
+        let content = caps.get(1)?.as_str();
+        let Some(pos) = content.to_ascii_lowercase().find("url=") else {
+            continue;
+        };
+        let url = content[pos + "url=".len()..].trim();
+        if !url.is_empty() {
+            return Some(decode_html_entities(url));
+        }
+    }
+    None
+}
+
 fn decode_entities(s: &str) -> String {
     s.replace("&amp;", "&")
         .replace("&lt;", "<")
@@ -573,5 +612,41 @@ mod tests {
         assert!(validate_parent_password("Password123456").is_err());
 
         assert!(validate_parent_password("*TestPassw0rdXП").is_err());
+    }
+
+    #[test]
+    fn test_extract_meta_refresh_page() {
+        let html = r#"<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Выполняется вход</title>
+    <meta http-equiv="refresh" content="1;url=https://diary.e-schools.by/api/v1/admin/auth/callback?code=Abc123&amp;state=schools" />
+</head>
+</html>"#;
+        assert_eq!(
+            extract_meta_refresh(html),
+            Some(
+                "https://diary.e-schools.by/api/v1/admin/auth/callback?code=Abc123&state=schools"
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn test_extract_meta_refresh_single_quotes_and_case() {
+        let html = r#"<meta content='0; URL=/connect/authorize/callback?x=1&#x26;y=2' http-equiv=refresh>"#;
+        assert_eq!(
+            extract_meta_refresh(html),
+            Some("/connect/authorize/callback?x=1&y=2".to_string())
+        );
+    }
+
+    #[test]
+    fn test_extract_meta_refresh_absent() {
+        let html = r#"<html><head><title>Ошибка входа</title></head>
+<body><div class="alert alert-danger">Неверное имя пользователя или пароль</div></body></html>"#;
+        assert_eq!(extract_meta_refresh(html), None);
     }
 }

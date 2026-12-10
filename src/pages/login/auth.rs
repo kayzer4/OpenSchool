@@ -107,6 +107,7 @@ pub fn login(state: AppState, username: &str, password: &str, remember: bool) {
                 crate::ios::keyboard::dismiss();
             }
             Err(e) => {
+                crate::ios::nslog::nslog(&format!("[Auth] login error: {e}"));
                 state.error_msg.set(format!("Ошибка входа: {e}"));
                 state.loading.set(false);
             }
