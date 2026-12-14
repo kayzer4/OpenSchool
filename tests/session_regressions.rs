@@ -3,7 +3,7 @@
 use day::prelude::*;
 use dayapp::{
     AppState,
-    app::data::{cache, session, credentials as secure},
+    app::data::{cache, credentials as secure, session},
     pages::diary::data as diary,
     pages::login::auth,
 };
@@ -69,12 +69,13 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
                 dayapp::components::notice::Notice::error("Connection", message)
             });
             spacer()
-        }).any()
+        })
+        .any()
     });
     deliver();
     let state = AppState::get_main().unwrap();
     secure::save("auth.account_id", "test-parent");
-    auth::store_ids("school", "class-a", "alice", "Alice", "School");
+    let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
     day::prefs::remove("cache.v2.legacy_notes_migrated");
     day::prefs::set("cache.lesson_notes_map", r#"{"lesson-a":"legacy note"}"#);
     cache::migrate_legacy_notes();
@@ -100,7 +101,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     });
     session::invalidate();
     diary::clear_data(state);
-    auth::store_ids("school", "class-b", "bob", "Bob", "School");
+    let _ = auth::store_ids("school", "class-b", "bob", "Bob", "School");
     assert!(cache::load("user_full_name").is_none());
     cache::migrate_legacy_notes();
     assert!(cache::load("lesson_notes_map").is_none());
@@ -112,7 +113,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     assert!(state.quarter_marks.get().is_empty());
     assert!(state.year_quarter_data.get().is_empty());
     assert!(state.lesson_notes.get().is_empty());
-    auth::store_ids("school", "class-a", "alice", "Alice", "School");
+    let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
     assert_eq!(cache::load("user_full_name").as_deref(), Some("Alice"));
     secure::save("auth.account_id", "another-account");
     assert!(cache::load("user_full_name").is_none());
@@ -128,9 +129,10 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     deliver();
     assert_eq!(state.notice_route.get().as_deref(), Some("notice"));
     assert_eq!(state.notice.get().unwrap().message, "Connection failed");
-    dayapp::components::notice::presenter(state).show(
-        dayapp::components::notice::Notice::error("Old account", "Queued message"),
-    );
+    dayapp::components::notice::presenter(state).show(dayapp::components::notice::Notice::error(
+        "Old account",
+        "Queued message",
+    ));
 
     secure::save("auth.account_id", "test-parent");
     let old = session::ticket();
@@ -161,7 +163,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
         auth::get_stored_ids(),
         (String::new(), String::new(), String::new())
     );
-    auth::store_ids("school", "class-a", "alice", "Alice", "School");
+    let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
     secure::save("auth.account_id", "test-parent");
     assert!(cache::load("user_full_name").is_none());
     auth::logout_keys();

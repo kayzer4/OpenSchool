@@ -194,7 +194,6 @@ pub(super) fn password_step_view(
     ))
     .frame(36.0, 36.0)
     .on_tap({
-        let show_password = show_password;
         move || {
             crate::app::preferences::haptics::tick();
             show_password.set(!show_password.get());

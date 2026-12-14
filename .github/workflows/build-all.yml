@@ -10,6 +10,9 @@ on:
 env:
   DAY_CLI_VERSION: "0.7.1"
 
+permissions:
+  contents: read
+
 jobs:
   quality:
     name: Rust quality gate
@@ -25,8 +28,11 @@ jobs:
             target
           key: cargo-${{ runner.os }}-quality-${{ hashFiles('Cargo.lock') }}
       - run: cargo check --workspace --locked
-      - run: cargo test -p openschool --tests --locked
-      - run: cargo test -p openschool-api --lib --locked
+      - run: cargo check --manifest-path Cargo.toml --no-default-features --features gtk --locked
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test -p openschool --locked
+      - run: cargo test -p openschool-api --locked
 
   ios:
     needs: quality
@@ -52,6 +58,7 @@ jobs:
         with:
           name: ios-ipa
           path: build/day/dist/*.ipa
+          if-no-files-found: error
           retention-days: 7
 
   macos:
@@ -76,6 +83,7 @@ jobs:
         with:
           name: macos-dmg
           path: build/day/dist/*.dmg
+          if-no-files-found: error
           retention-days: 7
 
   android:
@@ -136,6 +144,7 @@ jobs:
         with:
           name: linux-appimage
           path: build/day/dist/*.AppImage
+          if-no-files-found: error
           retention-days: 7
 
   windows:
@@ -157,4 +166,5 @@ jobs:
         with:
           name: windows-exe
           path: build/day/dist/*.msix
+          if-no-files-found: error
           retention-days: 7

@@ -1,8 +1,7 @@
-
+use crate::app::data::credentials as secure;
+use crate::ios::nslog;
 use day::prelude::*;
 use openschool_api::entities::*;
-use crate::ios::nslog;
-use crate::app::data::credentials as secure;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConnStatus {
@@ -14,6 +13,15 @@ pub enum ConnStatus {
 }
 
 pub type FinalMarks = std::collections::HashMap<String, std::collections::HashMap<String, String>>;
+pub type SubjectMarks = std::collections::HashMap<String, Vec<f64>>;
+pub type YearQuarterData = Vec<(String, SubjectMarks)>;
+
+/// `AppState::current_quarter` stores `0..=3` for quarters I..IV and
+/// [`YEAR_QUARTER`] for the year-totals period. The sentinel is named so pager
+/// and diary code stops comparing against a bare `4`.
+pub const FIRST_QUARTER: usize = 0;
+pub const LAST_QUARTER: usize = 3;
+pub const YEAR_QUARTER: usize = 4;
 
 const TOKEN_KEY: &str = "auth.token";
 const FULL_NAME_KEY: &str = "auth.full_name";
@@ -29,7 +37,6 @@ pub struct AppState {
 
     pub pin_lock_active: Signal<bool>,
     pub pin_setup_active: Signal<bool>,
-    pub pin_setup_route: Signal<Option<String>>,
     pub pin_input: Signal<String>,
     pub pin_error: Signal<bool>,
 
@@ -61,7 +68,7 @@ pub struct AppState {
     pub quarter_marks: Signal<std::collections::HashMap<String, Vec<f64>>>,
     pub final_marks: Signal<FinalMarks>,
     pub marks_loading: Signal<bool>,
-    pub year_quarter_data: Signal<Vec<(String, std::collections::HashMap<String, Vec<f64>>)>>,
+    pub year_quarter_data: Signal<YearQuarterData>,
 
     pub quarter_all_marks: Signal<Vec<std::collections::HashMap<String, Vec<f64>>>>,
 
@@ -81,10 +88,11 @@ pub struct AppState {
     pub notice_route: Signal<Option<String>>,
 
     pub lesson_notes: Signal<std::collections::HashMap<String, String>>,
-    pub lesson_attachments: Signal<std::collections::HashMap<String, Vec<crate::pages::diary::attachments::LessonAttachment>>>,
+    pub lesson_attachments: Signal<
+        std::collections::HashMap<String, Vec<crate::pages::diary::attachments::LessonAttachment>>,
+    >,
     pub attachments_loading: Signal<std::collections::HashSet<String>>,
     pub downloading_files: Signal<std::collections::HashSet<String>>,
-    pub active_note: Signal<Option<crate::pages::diary::lesson_note::LessonNoteTarget>>,
     pub active_lesson_peek: Signal<Option<crate::pages::diary::lesson_peek::LessonDetailTarget>>,
 
     pub keyboard_height: Signal<f64>,
@@ -94,7 +102,7 @@ impl Ambient for AppState {
     fn create() -> Self {
         nslog::nslog("[App] AppState::create()");
         let has_token = secure::load(TOKEN_KEY).is_some();
-        crate::pages::login::auth::ensure_account_id();
+        let _ = crate::pages::login::auth::ensure_account_id();
         crate::app::data::cache::migrate_legacy_notes();
 
         let remember = secure::load("auth.remember_me")
@@ -120,7 +128,6 @@ impl Ambient for AppState {
             biometric_ok: Signal::new(false),
             pin_lock_active: Signal::new(pin_lock),
             pin_setup_active: Signal::new(false),
-            pin_setup_route: Signal::new(None),
             pin_input: Signal::new(String::new()),
             pin_error: Signal::new(false),
             full_name: Signal::new(secure::load(FULL_NAME_KEY).unwrap_or_default()),
@@ -166,7 +173,6 @@ impl Ambient for AppState {
             lesson_attachments: Signal::new(std::collections::HashMap::new()),
             attachments_loading: Signal::new(std::collections::HashSet::new()),
             downloading_files: Signal::new(std::collections::HashSet::new()),
-            active_note: Signal::new(None),
             active_lesson_peek: Signal::new(None),
             keyboard_height: Signal::new(0.0),
         };

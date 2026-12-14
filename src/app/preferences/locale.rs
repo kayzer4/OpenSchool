@@ -1,4 +1,3 @@
-
 #[cfg(not(feature = "uikit"))]
 thread_local! {
     static STARTUP_LOCALE: std::cell::OnceCell<String> = const { std::cell::OnceCell::new() };
@@ -6,7 +5,9 @@ thread_local! {
 
 pub fn remember_startup_locale() {
     #[cfg(not(feature = "uikit"))]
-    STARTUP_LOCALE.with(|locale| { locale.get_or_init(|| day::locale().get_untracked()); });
+    STARTUP_LOCALE.with(|locale| {
+        locale.get_or_init(|| day::locale().get_untracked());
+    });
 }
 
 pub fn system_locale() -> String {
@@ -98,7 +99,9 @@ mod tests {
                 assert_eq!(super::system_locale(), startup);
                 day::prelude::set_locale(&super::system_locale());
                 assert_eq!(day::locale().get_untracked(), startup);
-            }).join().unwrap();
+            })
+            .join()
+            .unwrap();
         }
     }
 }

@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 fn choose_quarter(state: AppState, show_summary: Signal<bool>, revision: Signal<u64>, q: usize) {
     haptics::tick();
     cancel_period_swipe(revision);
-    if q == 4 {
+    if q == crate::app::state::YEAR_QUARTER {
         show_summary.set(true);
     }
     if show_summary.get() {
@@ -59,13 +59,22 @@ fn quarter_btn(
 
 fn year_btn(state: AppState, show_summary: Signal<bool>, revision: Signal<u64>) -> impl Piece {
     button(move || {
-        if state.current_quarter.get() == 4 && !state.marks_loading.get() {
+        if state.current_quarter.get() == crate::app::state::YEAR_QUARTER
+            && !state.marks_loading.get()
+        {
             format!("[{}]", crate::res::str::diary_year().format())
         } else {
             crate::res::str::diary_year().format()
         }
     })
-    .action(move || choose_quarter(state, show_summary, revision, 4))
+    .action(move || {
+        choose_quarter(
+            state,
+            show_summary,
+            revision,
+            crate::app::state::YEAR_QUARTER,
+        )
+    })
     .id(day::id!(q_year))
 }
 
@@ -79,20 +88,24 @@ pub(super) fn selected_quarter_has_current_week(state: AppState) -> bool {
     let index = state.current_week_index.get();
     index >= 0
         && (index as usize) < state.all_weeks.get().len()
-        && state.week_quarters.with(|quarters|
-            quarters.get(index as usize).copied().flatten()
-                .is_none_or(|quarter| quarter == state.current_quarter.get()))
+        && state.week_quarters.with(|quarters| {
+            quarters
+                .get(index as usize)
+                .copied()
+                .flatten()
+                .is_none_or(|quarter| quarter == state.current_quarter.get())
+        })
 }
 
 fn select_week_in_quarter(state: AppState, q: usize) {
     let range = crate::pages::diary::data::quarter_week_indices(state, q);
     let current = state.current_week_index.get();
-    if current < 0 || !range.contains(&(current as usize)) {
-        if let Some(&first) = range.first().filter(|&&i| i < state.all_weeks.get().len()) {
-            SWIPE_GEN.fetch_add(1, Ordering::AcqRel);
-            SWIPE_PENDING.store(-1, Ordering::Release);
-            crate::pages::diary::data::load_week(state, first as i32);
-        }
+    if (current < 0 || !range.contains(&(current as usize)))
+        && let Some(&first) = range.first().filter(|&&i| i < state.all_weeks.get().len())
+    {
+        SWIPE_GEN.fetch_add(1, Ordering::AcqRel);
+        SWIPE_PENDING.store(-1, Ordering::Release);
+        crate::pages::diary::data::load_week(state, first as i32);
     }
 }
 
@@ -102,10 +115,10 @@ pub(super) fn select_quarter(state: AppState, q: usize) {
         return;
     }
     let q_all = state.quarter_all_marks.get();
-    if let Some(marks) = q_all.get(q) {
-        if !marks.is_empty() {
-            state.quarter_marks.set(marks.clone());
-        }
+    if let Some(marks) = q_all.get(q)
+        && !marks.is_empty()
+    {
+        state.quarter_marks.set(marks.clone());
     }
     state.current_quarter.set(q);
     crate::pages::diary::data::load_quarter(state, q);

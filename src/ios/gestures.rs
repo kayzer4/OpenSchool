@@ -55,7 +55,9 @@ pub fn horizontal_pager(view: &UIView, mtm: MainThreadMarker) {
     }
     let weak = dispatch2::MainThreadBound::new(Weak::new(view), mtm);
     dispatch2::DispatchQueue::main().exec_async(move || {
-        let mtm = MainThreadMarker::new().unwrap();
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         let Some(view) = weak.get(mtm).load() else {
             return;
         };

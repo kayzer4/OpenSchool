@@ -1,8 +1,18 @@
-
 use serde::{Deserialize, Serialize};
 
 use crate::client::blocking;
 use crate::client::endpoints;
+use crate::error::{ApiError, ApiErrorKind, ApiResult, preview};
+
+mod parser;
+mod token;
+use parser::{
+    decode_entities, extract_csrf, extract_login_error, extract_meta_refresh, extract_origin,
+    extract_return_url, extract_uuid, validate_https_origin,
+};
+pub use token::{
+    PasswordValidationError, extract_token_exp, extract_token_usi, validate_parent_password,
+};
 
 const UA: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
@@ -30,6 +40,35 @@ struct AuthResponse {
     pub refresh_token: String,
 }
 
+fn token_from_response(data: AuthResponse, context: &str) -> ApiResult<Token> {
+    if data.auth_token.trim().is_empty() {
+        return Err(ApiError::new(
+            ApiErrorKind::Parse,
+            format!("{context}: response carried no access token"),
+        ));
+    }
+    Ok(Token {
+        access_token: data.auth_token,
+        refresh_token: data.refresh_token,
+    })
+}
+
+fn read_auth_body(resp: reqwest::blocking::Response, context: &str) -> ApiResult<String> {
+    let bytes = blocking::read_limited(resp, blocking::MAX_RAW_BODY_BYTES)
+        .map_err(|error| ApiError::new(error.kind(), format!("{context}: {error}")))?;
+    String::from_utf8(bytes)
+        .map_err(|error| ApiError::new(ApiErrorKind::Parse, format!("{context}: {error}")))
+}
+
+fn decode_auth_json<T: serde::de::DeserializeOwned>(
+    resp: reqwest::blocking::Response,
+    context: &str,
+) -> ApiResult<T> {
+    let body = read_auth_body(resp, context)?;
+    serde_json::from_str(&body)
+        .map_err(|error| ApiError::new(ApiErrorKind::Parse, format!("{context}: {error}")))
+}
+
 pub struct Auth;
 
 impl Auth {
@@ -37,24 +76,30 @@ impl Auth {
         Self
     }
 
-    pub fn login_student_blocking(&self, username: &str, password: &str) -> Result<Token, String> {
+    pub fn login_student_blocking(&self, username: &str, password: &str) -> ApiResult<Token> {
         let client = reqwest::blocking::Client::builder()
             .cookie_store(true)
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(UA)
             .timeout(std::time::Duration::from_secs(15))
             .build()
-            .map_err(|e| format!("Client build: {e}"))?;
+            .map_err(|e| ApiError::new(ApiErrorKind::Config, format!("client build: {e}")))?;
 
+        let student_login_url = blocking::validate_and_build_url(endpoints::LOGIN_STUDENT)?;
         let resp1 = client
-            .get(format!("{}/{}", blocking::BASE_URL, endpoints::LOGIN_STUDENT.trim_start_matches('/')))
+            .get(student_login_url)
             .send()
-            .map_err(|e| format_reqwest_error("Шаг 1 (старт авторизации)", &e))?;
+            .map_err(|e| ApiError::from_reqwest("login step 1", &e))?;
         let oauth_login_url = resp1
             .headers()
             .get("location")
             .and_then(|v| v.to_str().ok())
-            .ok_or("Шаг 1: сервер не вернул редирект (Location)")?
+            .ok_or_else(|| {
+                ApiError::new(
+                    ApiErrorKind::UnexpectedResponse,
+                    format!("login step 1: no redirect (HTTP {})", resp1.status()),
+                )
+            })?
             .to_string();
 
         let login_page_url = if oauth_login_url.starts_with("http") {
@@ -62,15 +107,25 @@ impl Auth {
         } else {
             format!("{}{}", endpoints::OAUTH_URL, oauth_login_url)
         };
+        validate_https_origin(&login_page_url, "oauth.rios.unibel.by")?;
         let resp2 = client
             .get(&login_page_url)
             .send()
-            .map_err(|e| format_reqwest_error("Шаг 2 (страница входа OAuth)", &e))?;
-        let login_html = resp2.text().map_err(|e| format!("Шаг 2 (чтение HTML): {e}"))?;
+            .map_err(|e| ApiError::from_reqwest("login step 2", &e))?;
+        let login_html = read_auth_body(resp2, "login step 2 body")?;
 
-        let csrf = extract_csrf(&login_html).ok_or_else(|| "CSRF токен не найден на странице входа".to_string())?;
-        let return_url =
-            extract_return_url(&login_html).ok_or_else(|| "ReturnUrl не найден".to_string())?;
+        let csrf = extract_csrf(&login_html).ok_or_else(|| {
+            ApiError::new(
+                ApiErrorKind::UnexpectedResponse,
+                "login step 2: no CSRF token on the sign-in page",
+            )
+        })?;
+        let return_url = extract_return_url(&login_html).ok_or_else(|| {
+            ApiError::new(
+                ApiErrorKind::UnexpectedResponse,
+                "login step 2: no ReturnUrl on the sign-in page",
+            )
+        })?;
 
         let oauth_origin = extract_origin(&login_page_url);
         let params = [
@@ -87,18 +142,44 @@ impl Auth {
             .header("Content-Type", "application/x-www-form-urlencoded")
             .form(&params)
             .send()
-            .map_err(|e| format_reqwest_error("Шаг 3 (отправка логина и пароля)", &e))?;
+            .map_err(|e| ApiError::from_reqwest("login step 3", &e))?;
 
-        let callback_raw = match resp3.headers().get("location").and_then(|v| v.to_str().ok()) {
+        let callback_raw = match resp3
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+        {
             Some(loc) => loc.to_string(),
             None => {
-                let body = resp3.text().unwrap_or_default();
+                let status = resp3.status();
+                let body = read_auth_body(resp3, "login step 3 body")?;
                 if let Some(err) = extract_login_error(&body) {
-                    return Err(err);
+                    // The school re-rendered the form with its own message:
+                    // credentials were rejected.
+                    return Err(ApiError::new(ApiErrorKind::InvalidCredentials, err));
                 }
                 match extract_meta_refresh(&body) {
                     Some(next) => next,
-                    None => return Err("Неверное имя пользователя или пароль".to_string()),
+                    None => {
+                        // No redirect, no error banner, no meta refresh. A
+                        // re-rendered form still means rejected credentials;
+                        // anything else (proxy page, maintenance page, changed
+                        // markup) is an unexpected response, not a bad password.
+                        if extract_csrf(&body).is_some() || body.contains("Input.Password") {
+                            return Err(ApiError::new(
+                                ApiErrorKind::InvalidCredentials,
+                                "login step 3: credentials rejected",
+                            ));
+                        }
+                        return Err(ApiError::new(
+                            ApiErrorKind::UnexpectedResponse,
+                            format!(
+                                "login step 3: no redirect (HTTP {}): {}",
+                                status,
+                                preview(&body, 200)
+                            ),
+                        ));
+                    }
                 }
             }
         };
@@ -109,28 +190,37 @@ impl Auth {
         } else {
             format!("{}{}", oauth_origin, callback_url)
         };
+        validate_https_origin(&resp4_url, "oauth.rios.unibel.by")?;
         let resp4 = client
             .get(&resp4_url)
             .header("Referer", format!("{}/", oauth_origin))
             .send()
-            .map_err(|e| format_reqwest_error("Шаг 4 (OAuth callback)", &e))?;
+            .map_err(|e| ApiError::from_reqwest("login step 4", &e))?;
 
-        let diary_callback_raw =
-            match resp4.headers().get("location").and_then(|v| v.to_str().ok()) {
-                Some(loc) => loc.to_string(),
-                None => {
-                    let body = resp4.text().unwrap_or_default();
-                    match extract_meta_refresh(&body) {
-                        Some(next) => next,
-                        None => {
-                            return Err(format!(
-                                "Шаг 4: сервер не вернул Location. Ответ: {}",
-                                &body[..body.len().min(300)]
-                            ))
-                        }
+        let diary_callback_raw = match resp4
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+        {
+            Some(loc) => loc.to_string(),
+            None => {
+                let status = resp4.status();
+                let body = read_auth_body(resp4, "login step 4 body")?;
+                match extract_meta_refresh(&body) {
+                    Some(next) => next,
+                    None => {
+                        return Err(ApiError::new(
+                            ApiErrorKind::UnexpectedResponse,
+                            format!(
+                                "login step 4: no redirect (HTTP {}): {}",
+                                status,
+                                preview(&body, 200)
+                            ),
+                        ));
                     }
                 }
-            };
+            }
+        };
         let diary_callback_url = decode_entities(&diary_callback_raw);
 
         let resp5_url = if diary_callback_url.starts_with("http") {
@@ -138,45 +228,61 @@ impl Auth {
         } else {
             format!("{}{}", blocking::BASE_URL, diary_callback_url)
         };
+        validate_https_origin(&resp5_url, "diary.e-schools.by")?;
         let resp5 = client
             .get(&resp5_url)
             .send()
-            .map_err(|e| format_reqwest_error("Шаг 5 (Diary callback)", &e))?;
+            .map_err(|e| ApiError::from_reqwest("login step 5", &e))?;
 
-        let preauth_redirect_raw =
-            match resp5.headers().get("location").and_then(|v| v.to_str().ok()) {
-                Some(loc) => loc.to_string(),
-                None => {
-                    let body = resp5.text().unwrap_or_default();
-                    match extract_meta_refresh(&body) {
-                        Some(next) => next,
-                        None => {
-                            return Err(format!(
-                                "Шаг 5: сервер не вернул Location. Ответ: {}",
-                                &body[..body.len().min(300)]
-                            ))
-                        }
+        let preauth_redirect_raw = match resp5
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+        {
+            Some(loc) => loc.to_string(),
+            None => {
+                let status = resp5.status();
+                let body = read_auth_body(resp5, "login step 5 body")?;
+                match extract_meta_refresh(&body) {
+                    Some(next) => next,
+                    None => {
+                        return Err(ApiError::new(
+                            ApiErrorKind::UnexpectedResponse,
+                            format!(
+                                "login step 5: no redirect (HTTP {}): {}",
+                                status,
+                                preview(&body, 200)
+                            ),
+                        ));
                     }
                 }
-            };
+            }
+        };
         let preauth_redirect = decode_entities(&preauth_redirect_raw);
-        let uuid = extract_uuid(&preauth_redirect)
-            .ok_or_else(|| "Шаг 5: UUID не найден в ответе preauthorized".to_string())?;
+        let uuid = extract_uuid(&preauth_redirect).ok_or_else(|| {
+            ApiError::new(
+                ApiErrorKind::UnexpectedResponse,
+                "login step 5: no UUID in the preauthorized redirect",
+            )
+        })?;
 
-        let data_url = format!("{}/{}", blocking::BASE_URL, endpoints::data_for_login(&uuid).trim_start_matches('/'));
+        let data_url = blocking::validate_and_build_url(&endpoints::data_for_login(&uuid))?;
         let resp6 = client
-            .get(&data_url)
+            .get(data_url)
             .send()
-            .map_err(|e| format_reqwest_error("Шаг 6 (получение данных профиля)", &e))?;
-        let login_data: serde_json::Value = resp6
-            .json()
-            .map_err(|e| format!("Шаг 6 (парсинг JSON профиля): {e}"))?;
+            .map_err(|e| ApiError::from_reqwest("login step 6", &e))?;
+        let login_data: serde_json::Value = decode_auth_json(resp6, "login step 6 json")?;
 
         let profile_id = login_data["profile_id"]
             .as_str()
             .map(|s| s.to_string())
             .or_else(|| login_data["profile_id"].as_i64().map(|n| n.to_string()))
-            .ok_or("Шаг 6: не найден profile_id в ответе школы")?;
+            .ok_or_else(|| {
+                ApiError::new(
+                    ApiErrorKind::Parse,
+                    "login step 6: profile_id missing in the school response",
+                )
+            })?;
         let school_id = login_data["schools"]
             .as_array()
             .and_then(|s| s.first())
@@ -186,7 +292,12 @@ impl Auth {
                     .map(|s| s.to_string())
                     .or_else(|| id.as_i64().map(|n| n.to_string()))
             })
-            .ok_or("Шаг 6: не найден school_id в ответе школы")?;
+            .ok_or_else(|| {
+                ApiError::new(
+                    ApiErrorKind::Parse,
+                    "login step 6: school_id missing in the school response",
+                )
+            })?;
         let kind = login_data["kinds"]
             .as_array()
             .and_then(|k| k.first())
@@ -196,37 +307,30 @@ impl Auth {
 
         use base64::Engine;
         let token_payload = format!("{}:{}:{}", profile_id, school_id, kind);
-        let token_b64 =
-            base64::engine::general_purpose::STANDARD.encode(token_payload.as_bytes());
-        let token_encoded = urlencoding::encode(&token_b64);
+        let token_b64 = base64::engine::general_purpose::STANDARD.encode(token_payload.as_bytes());
+        let auth_login_url = blocking::validate_and_build_url(&endpoints::auth_login(&token_b64))?;
         let resp7 = client
-            .get(format!(
-                "{}/{}?token={}",
-                blocking::BASE_URL,
-                endpoints::AUTH_LOGIN.trim_start_matches('/'),
-                token_encoded
-            ))
+            .get(auth_login_url)
             .send()
-            .map_err(|e| format_reqwest_error("Шаг 7 (финальный вход и получение токена)", &e))?;
+            .map_err(|e| ApiError::from_reqwest("login step 7", &e))?;
 
-        let auth_data: AuthResponse = resp7
-            .json()
-            .map_err(|e| format!("Шаг 7 (парсинг токенов): {e}"))?;
+        let auth_data: AuthResponse = decode_auth_json(resp7, "login step 7 tokens")?;
 
-        Ok(Token {
-            access_token: auth_data.auth_token,
-            refresh_token: auth_data.refresh_token,
-        })
+        token_from_response(auth_data, "login step 7 tokens")
     }
 
-    pub fn login_parent_blocking(&self, username: &str, password: &str) -> Result<Token, String> {
+    pub fn login_parent_blocking(&self, username: &str, password: &str) -> ApiResult<Token> {
         let client = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
             .user_agent(UA)
+            // Credentials must never be replayed to a location supplied by a
+            // redirect response. The parent endpoint is expected to return
+            // JSON directly; a redirect is an unexpected response.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|e| format!("Client build: {e}"))?;
+            .map_err(|e| ApiError::new(ApiErrorKind::Config, format!("client build: {e}")))?;
 
-        let url = format!("{}/{}", blocking::BASE_URL, endpoints::LOGIN_PARENT.trim_start_matches('/'));
+        let url = blocking::validate_and_build_url(endpoints::LOGIN_PARENT)?;
         let body = serde_json::json!({
             "login": username,
             "password": password
@@ -237,62 +341,67 @@ impl Auth {
             .header("Content-Type", "application/json")
             .json(&body)
             .send()
-            .map_err(|e| format_reqwest_error("Вход для родителя", &e))?;
+            .map_err(|e| ApiError::from_reqwest("parent login", &e))?;
 
         let status = resp.status();
         if !status.is_success() {
-            let body_text = resp.text().unwrap_or_default();
-            if let Ok(err_val) = serde_json::from_str::<serde_json::Value>(&body_text) {
-                if let Some(err_msg) = err_val.get("detail").and_then(|v| v.as_str()) {
-                    return Err(err_msg.to_string());
+            let status = status.as_u16();
+            let body_text = read_auth_body(resp, "parent login body")?;
+            // The API answers with a human-readable field error; keep it as the
+            // detail, but classify by status so the UI stays language-independent.
+            let server_message = serde_json::from_str::<serde_json::Value>(&body_text)
+                .ok()
+                .and_then(|val| {
+                    val.get("detail")
+                        .and_then(|v| v.as_str())
+                        .or_else(|| val.get("message").and_then(|v| v.as_str()))
+                        .or_else(|| {
+                            val.get("non_field_errors")
+                                .and_then(|v| v.as_array())
+                                .and_then(|arr| arr.first())
+                                .and_then(|v| v.as_str())
+                        })
+                        .map(str::to_string)
+                });
+            return match server_message {
+                Some(message) => {
+                    let kind = match status {
+                        403 => ApiErrorKind::Forbidden,
+                        _ => ApiErrorKind::InvalidCredentials,
+                    };
+                    Err(ApiError::new(kind, message))
                 }
-                if let Some(err_msg) = err_val.get("message").and_then(|v| v.as_str()) {
-                    return Err(err_msg.to_string());
-                }
-                if let Some(arr) = err_val.get("non_field_errors").and_then(|v| v.as_array()) {
-                    if let Some(msg) = arr.first().and_then(|v| v.as_str()) {
-                        return Err(msg.to_string());
-                    }
-                }
-            }
-            if status.as_u16() == 400 || status.as_u16() == 401 || status.as_u16() == 403 {
-                return Err("Неверное имя пользователя или пароль (родительский вход)".to_string());
-            }
-            return Err(format!("Ошибка входа родителя (HTTP {status}): {body_text}"));
+                None => Err(ApiError::from_status(status, &body_text)),
+            };
         }
 
-        let auth_data: AuthResponse = resp
-            .json()
-            .map_err(|e| format!("Парсинг ответа авторизации: {e}"))?;
+        let auth_data: AuthResponse = decode_auth_json(resp, "parent login json")?;
 
-        Ok(Token {
-            access_token: auth_data.auth_token,
-            refresh_token: auth_data.refresh_token,
-        })
+        token_from_response(auth_data, "parent login json")
     }
 
     pub fn login_parent_with_status_blocking(
         &self,
         username: &str,
         password: &str,
-    ) -> Result<ParentLoginResult, String> {
+    ) -> ApiResult<ParentLoginResult> {
         let token = self.login_parent_blocking(username, password)?;
         if let Some(parent_uuid) = extract_token_usi(&token.access_token) {
-            let client = blocking::build_client(&token.access_token);
-            if let Ok(info) = blocking::get_parent_details(&client, &parent_uuid) {
-                if info.is_temp_password == Some(true) {
-                    return Ok(ParentLoginResult::RequiresNewPassword {
-                        token,
-                        parent_uuid,
-                        temp_password: info.temp_password.or_else(|| Some(password.to_string())),
-                    });
-                }
+            let client = blocking::build_client(&token.access_token)?;
+            if let Ok(info) = blocking::get_parent_details(&client, &parent_uuid)
+                && info.is_temp_password == Some(true)
+            {
+                return Ok(ParentLoginResult::RequiresNewPassword {
+                    token,
+                    parent_uuid,
+                    temp_password: info.temp_password.or_else(|| Some(password.to_string())),
+                });
             }
         }
         Ok(ParentLoginResult::Success(token))
     }
 
-    pub fn login_auto_blocking(&self, username: &str, password: &str) -> Result<Token, String> {
+    pub fn login_auto_blocking(&self, username: &str, password: &str) -> ApiResult<Token> {
         let is_all_digits = !username.is_empty() && username.chars().all(|c| c.is_ascii_digit());
         if is_all_digits {
             match self.login_parent_blocking(username, password) {
@@ -308,46 +417,55 @@ impl Auth {
 
         match self.login_student_blocking(username, password) {
             Ok(token) => Ok(token),
-            Err(student_err) => {
-                match self.login_parent_blocking(username, password) {
-                    Ok(token) => Ok(token),
-                    Err(_) => Err(student_err),
-                }
-            }
+            Err(student_err) => match self.login_parent_blocking(username, password) {
+                Ok(token) => Ok(token),
+                Err(_) => Err(student_err),
+            },
         }
     }
 
-    pub fn login_blocking(&self, username: &str, password: &str) -> Result<Token, String> {
+    pub fn login_blocking(&self, username: &str, password: &str) -> ApiResult<Token> {
         self.login_auto_blocking(username, password)
     }
 }
 
-pub fn refresh_access_token(refresh_token: &str) -> Result<(String, String), String> {
+impl Default for Auth {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub fn refresh_access_token(refresh_token: &str) -> ApiResult<(String, String)> {
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
+        // A refresh token is a credential too. Do not follow an arbitrary
+        // redirect while this request body is in flight.
+        .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|e| format!("Failed to create client: {e}"))?;
+        .map_err(|e| ApiError::new(ApiErrorKind::Config, format!("client build: {e}")))?;
 
-    let url = format!("{}{}", blocking::BASE_URL, endpoints::AUTH_REFRESH);
+    let url = blocking::validate_and_build_url(endpoints::AUTH_REFRESH)?;
     let resp = client
         .put(&url)
         .header("Content-Type", "text/plain")
         .body(refresh_token.to_string())
         .send()
-        .map_err(|e| format!("Refresh request failed: {e}"))?;
+        .map_err(|e| ApiError::from_reqwest("token refresh", &e))?;
 
     let status = resp.status();
     if !status.is_success() {
-        let body = resp.text().unwrap_or_default();
-        return Err(format!("Refresh failed (HTTP {status}): {body}"));
+        let status = status.as_u16();
+        let body = read_auth_body(resp, "token refresh body")?;
+        return Err(ApiError::from_status(status, &body));
     }
 
-    let data: AuthResponse = resp
-        .json()
-        .map_err(|e| format!("Failed to parse refresh response: {e}"))?;
+    let data: AuthResponse = decode_auth_json(resp, "refresh json")?;
 
     if data.auth_token.trim().is_empty() {
-        return Err("Refresh response did not contain an access token".into());
+        return Err(ApiError::new(
+            ApiErrorKind::Parse,
+            "refresh response carried no access token",
+        ));
     }
     let next_refresh = if data.refresh_token.trim().is_empty() {
         refresh_token.to_string()
@@ -357,212 +475,27 @@ pub fn refresh_access_token(refresh_token: &str) -> Result<(String, String), Str
     Ok((data.auth_token, next_refresh))
 }
 
-pub fn relogin(
-    username: &str,
-    password: &str,
-    refresh_token: Option<&str>,
-) -> Result<Token, String> {
-    if let Some(rt) = refresh_token {
-        if !rt.is_empty() {
-            match refresh_access_token(rt) {
-                Ok((access, refresh)) => {
-                    return Ok(Token {
-                        access_token: access,
-                        refresh_token: refresh,
-                    });
-                }
-                Err(e) => {
-                    eprintln!("[openschool-api] Refresh failed ({e}), falling back to full login");
-                }
+pub fn relogin(username: &str, password: &str, refresh_token: Option<&str>) -> ApiResult<Token> {
+    if let Some(rt) = refresh_token
+        && !rt.is_empty()
+    {
+        match refresh_access_token(rt) {
+            Ok((access, refresh)) => {
+                return Ok(Token {
+                    access_token: access,
+                    refresh_token: refresh,
+                });
+            }
+            Err(e) => {
+                log::debug!(
+                    "[openschool-api] refresh failed ({}), using full login",
+                    e.kind().code()
+                );
             }
         }
     }
 
     Auth::new().login_blocking(username, password)
-}
-
-fn format_reqwest_error(step: &str, e: &reqwest::Error) -> String {
-    let mut parts = Vec::new();
-    if e.is_timeout() {
-        parts.push("Превышено время ожидания ответа (таймаут)".to_string());
-    } else if e.is_connect() {
-        parts.push("Не удалось подключиться к серверу".to_string());
-    }
-    let mut curr: Option<&(dyn std::error::Error + 'static)> = Some(e);
-    while let Some(err) = curr {
-        let s = err.to_string();
-        if !parts.contains(&s) {
-            parts.push(s);
-        }
-        curr = err.source();
-    }
-    format!("{step}: {}", parts.join(" — "))
-}
-
-
-fn extract_csrf(html: &str) -> Option<String> {
-    let re = regex::Regex::new(r#"name="__RequestVerificationToken"[^>]*value="([^"]+)""#).ok()?;
-    let caps = re.captures(html)?;
-    Some(caps.get(1)?.as_str().to_string())
-}
-
-fn extract_return_url(html: &str) -> Option<String> {
-    let re = regex::Regex::new(r#"name="Input\.ReturnUrl"\s+value="([^"]+)""#).ok()?;
-    let caps = re.captures(html)?;
-    Some(decode_entities(caps.get(1)?.as_str()))
-}
-
-fn extract_origin(url: &str) -> String {
-    let scheme_end = url.find("://").unwrap_or(0) + 3;
-    let host_end = url[scheme_end..]
-        .find('/')
-        .map(|i| scheme_end + i)
-        .unwrap_or(url.len());
-    url[..host_end].to_string()
-}
-
-fn extract_uuid(url: &str) -> Option<String> {
-    let re = regex::Regex::new(r"preauthorized\?data=([^&]+)").ok()?;
-    let caps = re.captures(url)?;
-    Some(caps.get(1)?.as_str().to_string())
-}
-
-/// Промежуточная страница «Выполняется вход»: школа отвечает не редиректом, а HTML с
-/// `<meta http-equiv="refresh" content="1;url=...">`. Браузер исполняет её сам, поэтому
-/// веб-вход работает, а клиент, читающий только `Location`, обрывался на шагах 4 и 5.
-fn extract_meta_refresh(html: &str) -> Option<String> {
-    let tag_re = regex::Regex::new(r"(?is)<meta\b[^>]*>").ok()?;
-    let content_re = regex::Regex::new(r#"(?is)content\s*=\s*["']([^"']*)["']"#).ok()?;
-    for tag in tag_re.find_iter(html) {
-        let tag = tag.as_str();
-        if !tag.to_ascii_lowercase().contains("refresh") {
-            continue;
-        }
-        let Some(caps) = content_re.captures(tag) else {
-            continue;
-        };
-        let content = caps.get(1)?.as_str();
-        let Some(pos) = content.to_ascii_lowercase().find("url=") else {
-            continue;
-        };
-        let url = content[pos + "url=".len()..].trim();
-        if !url.is_empty() {
-            return Some(decode_html_entities(url));
-        }
-    }
-    None
-}
-
-fn decode_entities(s: &str) -> String {
-    s.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-}
-
-fn decode_html_entities(s: &str) -> String {
-    let mut out = decode_entities(s);
-    if let Ok(hex_re) = regex::Regex::new(r"&#x([0-9a-fA-F]+);") {
-        out = hex_re
-            .replace_all(&out, |caps: &regex::Captures| {
-                if let Ok(code) = u32::from_str_radix(&caps[1], 16) {
-                    if let Some(ch) = char::from_u32(code) {
-                        return ch.to_string();
-                    }
-                }
-                caps[0].to_string()
-            })
-            .to_string();
-    }
-    if let Ok(dec_re) = regex::Regex::new(r"&#([0-9]+);") {
-        out = dec_re
-            .replace_all(&out, |caps: &regex::Captures| {
-                if let Ok(code) = caps[1].parse::<u32>() {
-                    if let Some(ch) = char::from_u32(code) {
-                        return ch.to_string();
-                    }
-                }
-                caps[0].to_string()
-            })
-            .to_string();
-    }
-    out
-}
-
-fn extract_login_error(html: &str) -> Option<String> {
-    let re = regex::Regex::new(
-        r#"(?s)<div[^>]*class="[^"]*(?:validation-summary-errors|alert-danger)[^"]*"[^>]*>.*?<li>([^<]+)</li>"#,
-    ).ok()?;
-    let caps = re.captures(html)?;
-    let raw = caps.get(1)?.as_str().trim();
-    let decoded = decode_html_entities(raw);
-    if !decoded.is_empty() {
-        Some(decoded)
-    } else {
-        None
-    }
-}
-
-pub fn extract_token_usi(token: &str) -> Option<String> {
-    let parts: Vec<&str> = token.split('.').collect();
-    if parts.len() < 2 {
-        return None;
-    }
-    use base64::Engine;
-    let payload_bytes = base64::engine::general_purpose::STANDARD
-        .decode(parts[1])
-        .or_else(|_| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(parts[1]))
-        .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(parts[1]))
-        .ok()?;
-    let json: serde_json::Value = serde_json::from_slice(&payload_bytes).ok()?;
-    json.get("usi").and_then(|v| v.as_str()).map(|s| s.to_string())
-}
-
-const SPECIAL_PASSWORD_CHARS: &str = "!@#$%^*()-_=+[]{};:,.?/";
-
-pub fn validate_parent_password(password: &str) -> Result<(), String> {
-    let mut missing = Vec::new();
-    if !password.chars().any(|c| c.is_ascii_lowercase()) {
-        missing.push("одну строчную латинскую букву");
-    }
-    if !password.chars().any(|c| c.is_ascii_uppercase()) {
-        missing.push("одну заглавную латинскую букву");
-    }
-    if !password.chars().any(|c| c.is_ascii_digit()) {
-        missing.push("одну цифру");
-    }
-    if !password.chars().any(|c| SPECIAL_PASSWORD_CHARS.contains(c)) {
-        missing.push("один спецсимвол (!@#$%^*()-_=+[]{};:,.?/)");
-    }
-
-    let len_invalid = password.len() < 12 || password.len() > 15;
-    if len_invalid && !missing.is_empty() {
-        return Err(format!(
-            "Пароль должен содержать от 12 до 15 символов, включая минимум: {}",
-            missing.join(", ")
-        ));
-    }
-    if len_invalid {
-        return Err("Пароль должен содержать от 12 до 15 символов".to_string());
-    }
-    if !missing.is_empty() {
-        return Err(format!(
-            "Пароль должен содержать минимум: {}",
-            missing.join(", ")
-        ));
-    }
-
-    for c in password.chars() {
-        if c.is_whitespace()
-            || matches!(c, '"' | '\'' | '\\' | '<' | '>' | '~' | '`' | '&' | '|')
-            || ('\u{0400}'..='\u{04FF}').contains(&c)
-            || c.is_control()
-        {
-            return Err("Пароль содержит запрещенные символы (пробел, кавычки, \\, <, >, ~, `, &, |, кириллица)".to_string());
-        }
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -572,7 +505,7 @@ mod tests {
     #[test]
     fn test_decode_html_entities() {
         let input = "&#x41D;&#x435;&#x432;&#x435;&#x440;&#x43D;&#x43E;&#x435; &amp; test";
-        assert_eq!(decode_html_entities(input), "Неверное & test");
+        assert_eq!(parser::decode_html_entities(input), "Неверное & test");
     }
 
     #[test]
@@ -589,10 +522,54 @@ mod tests {
     }
 
     #[test]
+    fn empty_access_tokens_are_rejected() {
+        let error = token_from_response(
+            AuthResponse {
+                auth_token: "  ".into(),
+                refresh_token: "refresh".into(),
+            },
+            "login",
+        )
+        .expect_err("an empty access token must not create a session");
+        assert_eq!(error.kind(), ApiErrorKind::Parse);
+        assert!(error.to_string().contains("no access token"));
+    }
+
+    #[test]
+    fn preauthorized_data_stays_one_encoded_path_segment() {
+        assert_eq!(
+            extract_uuid("https://oauth.example/preauthorized?data=abc%2Fdef%3Fnext"),
+            Some("abc/def?next".into())
+        );
+        assert_eq!(
+            extract_uuid("https://oauth.example/preauthorized?data=abc/def"),
+            Some("abc/def".into())
+        );
+        assert_eq!(
+            extract_uuid("https://oauth.example/preauthorized?data=abc%00def"),
+            None
+        );
+    }
+
+    #[test]
     fn test_extract_token_usi() {
         let token = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJqdGkiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDAiLCJzdWIiOiJBVVRIIiwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjE3MDAwMDM2MDAsInVzaSI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSJ9.synthetic-signature-not-a-secret";
         let usi = extract_token_usi(token);
-        assert_eq!(usi, Some("11111111-1111-4111-8111-111111111111".to_string()));
+        assert_eq!(
+            usi,
+            Some("11111111-1111-4111-8111-111111111111".to_string())
+        );
+    }
+
+    #[test]
+    fn token_expiry_is_read_without_verifying_the_signature() {
+        let token = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJleHAiOjE3MDAwMDM2MDB9.signature";
+        assert_eq!(extract_token_exp(token), Some(1_700_003_600));
+        assert_eq!(extract_token_exp("not-a-jwt"), None);
+        assert_eq!(
+            extract_token_exp("a.eyJleHAiOiJub3QtYS10aW1lc3RhbXAifQ.c"),
+            None
+        );
     }
 
     #[test]
@@ -648,5 +625,27 @@ mod tests {
         let html = r#"<html><head><title>Ошибка входа</title></head>
 <body><div class="alert alert-danger">Неверное имя пользователя или пароль</div></body></html>"#;
         assert_eq!(extract_meta_refresh(html), None);
+    }
+
+    #[test]
+    fn oauth_redirects_cannot_leave_the_expected_https_origin() {
+        assert!(
+            validate_https_origin(
+                "https://oauth.rios.unibel.by/Account/Login",
+                "oauth.rios.unibel.by"
+            )
+            .is_ok()
+        );
+        for unsafe_url in [
+            "http://oauth.rios.unibel.by/Account/Login",
+            "https://oauth.rios.unibel.by.evil.test/Account/Login",
+            "https://oauth.rios.unibel.by@evil.test/Account/Login",
+            "https://oauth.rios.unibel.by:444/Account/Login",
+        ] {
+            assert!(
+                validate_https_origin(unsafe_url, "oauth.rios.unibel.by").is_err(),
+                "{unsafe_url}"
+            );
+        }
     }
 }

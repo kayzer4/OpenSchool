@@ -5,8 +5,10 @@ schema = 1
 [app]
 id = "by.openschool.app"
 title = "OpenSchool"
-build = 139
-targets = ["ios-uikit", "android-material", "harmony-arkui", "macos-appkit", "macos-gtk", "macos-qt", "linux-gtk", "linux-qt", "windows-xaml", "web-dom"]
+build = 140
+# Browser login is intentionally excluded: the school OAuth flow and API client
+# are blocking and cannot satisfy browser CORS/redirect constraints yet.
+targets = ["ios-uikit", "android-material", "harmony-arkui", "macos-appkit", "macos-gtk", "macos-qt", "linux-gtk", "linux-qt", "windows-xaml"]
 
 # The window's geometry in points (https://daybrite.dev/docs/size-classes). `width`/`height` are
 # the desktop default and the size a desktop-windowing Android window opens at; the minimum is

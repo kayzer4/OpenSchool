@@ -1,8 +1,8 @@
 use super::super::PAD;
 use super::data::*;
 use crate::app::AppState;
-use crate::app::preferences::colors;
 use crate::app::format;
+use crate::app::preferences::colors;
 use day::prelude::*;
 
 fn peek_row<D: Decorate + 'static>(base: D, sj: String, st: AppState, offset: i32) -> AnyPiece {
@@ -10,9 +10,7 @@ fn peek_row<D: Decorate + 'static>(base: D, sj: String, st: AppState, offset: i3
     crate::ios::long_press::attach(
         base.on_tap(move || {
             let cur_q = (st.current_quarter.get() as i32 + offset).clamp(0, 4) as usize;
-            crate::ios::nslog::nslog(&format!(
-                "[Diary] on_tap grade row: subject='{sj_tap}', quarter={cur_q}"
-            ));
+            crate::ios::nslog::nslog(&format!("[Diary] on_tap grade row: quarter={cur_q}"));
             crate::pages::diary::grade_peek::open(sj_tap.clone(), cur_q);
         }),
         move || {
@@ -49,14 +47,7 @@ pub(super) fn quarter_summary_at(state: AppState, offset: i32) -> impl Piece {
                     zstack((label(move || {
                         let cur_q =
                             (st1.current_quarter.get() as i32 + offset).clamp(0, 4) as usize;
-                        let marks = get_quarter_marks_map(st1, cur_q);
-                        let avg = marks.get(&sj1).and_then(|v| {
-                            if v.is_empty() {
-                                None
-                            } else {
-                                Some(v.iter().sum::<f64>() / v.len() as f64)
-                            }
-                        });
+                        let avg = quarter_average(st1, cur_q, &sj1);
                         match avg {
                             Some(v) => format!("{:.2}", v),
                             None => "—".into(),
@@ -66,14 +57,7 @@ pub(super) fn quarter_summary_at(state: AppState, offset: i32) -> impl Piece {
                     .color(move || {
                         let cur_q =
                             (st2.current_quarter.get() as i32 + offset).clamp(0, 4) as usize;
-                        let marks = get_quarter_marks_map(st2, cur_q);
-                        let avg = marks.get(&sj2).and_then(|v| {
-                            if v.is_empty() {
-                                None
-                            } else {
-                                Some(v.iter().sum::<f64>() / v.len() as f64)
-                            }
-                        });
+                        let avg = quarter_average(st2, cur_q, &sj2);
                         match avg {
                             Some(v) => format::avg_grade_color(v),
                             None => colors::SECONDARY,

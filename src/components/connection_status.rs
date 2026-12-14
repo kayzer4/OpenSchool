@@ -2,7 +2,6 @@ use crate::app::{AppState, ConnStatus};
 use crate::res;
 use day::prelude::*;
 
-
 #[cfg(feature = "uikit")]
 pub(crate) fn icon_group(status: ConnStatus) -> u8 {
     match status {

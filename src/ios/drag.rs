@@ -1,4 +1,3 @@
-
 use day::prelude::*;
 
 pub(crate) fn horizontal_pager(

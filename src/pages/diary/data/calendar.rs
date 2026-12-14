@@ -117,7 +117,7 @@ pub(super) fn find_current_week(weeks: &[WeekActivity], now_ms: u64) -> Option<u
                 .iter()
                 .enumerate()
                 .filter(|(_, w)| normalize_ts(w.start_ts) <= now_ms)
-                .map(|(i, _)| i)
-                .last()
+                .max_by_key(|(_, w)| normalize_ts(w.start_ts))
+                .map(|(index, _)| index)
         })
 }

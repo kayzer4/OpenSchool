@@ -1,7 +1,6 @@
-
 use crate::app::AppState;
-use crate::res;
 use crate::components::notice::{self, Notice};
+use crate::res;
 
 pub(crate) fn bind(state: AppState) {
     notice::bind_error(state, state.error_msg, move |raw| {
@@ -10,12 +9,13 @@ pub(crate) fn bind(state: AppState) {
         {
             crate::pages::login::error_notice(raw)
         } else {
-            let message = if raw.len() <= 240 && !raw.contains("http") && !raw.contains('{') {
-                raw.to_owned()
-            } else {
-                res::str::notice_error_message().format()
-            };
-            Notice::error(res::str::notice_error_title().format(), message)
+            // Authenticated failures often contain endpoint names, response
+            // previews or parser details. They belong in diagnostics, never in
+            // a user-facing notice (even when the detail happens to be short).
+            Notice::error(
+                res::str::notice_error_title().format(),
+                res::str::notice_error_message().format(),
+            )
         }
     });
 }

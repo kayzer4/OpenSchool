@@ -57,9 +57,9 @@ fn summary_page(state: AppState, offset: i32, w: f64) -> impl Piece {
         label(move || {
             let q = (title_state.current_quarter.get() as i32 + offset).clamp(0, 4) as usize;
             if q == 4 {
-                "Итоги года"
+                crate::res::str::diary_year_summary().format()
             } else {
-                "Итоги четверти"
+                crate::res::str::diary_quarter_summary().format()
             }
         })
         .font(Font::Headline)
@@ -77,11 +77,11 @@ fn summary_page(state: AppState, offset: i32, w: f64) -> impl Piece {
         ),
         when(
             move || (header_state.current_quarter.get() as i32 + offset).clamp(0, 4) != 4,
-            move || quarter_summary_header(),
+            quarter_summary_header,
         ),
         when(
             move || (header_state.current_quarter.get() as i32 + offset).clamp(0, 4) == 4,
-            move || year_summary_header(),
+            year_summary_header,
         ),
         divider().padding(Insets {
             top: 0.0,
@@ -116,9 +116,13 @@ fn year_summary_average(state: AppState) -> impl Piece {
                 .fold((0.0, 0usize), |(sum, count), mark| (sum + mark, count + 1))
         });
         if count > 0 {
-            format!("Средний балл за год: {:.2}", sum / count as f64)
+            format!(
+                "{}: {:.2}",
+                crate::res::str::diary_year_average().format(),
+                sum / count as f64
+            )
         } else {
-            "Средний балл за год: —".to_string()
+            format!("{}: —", crate::res::str::diary_year_average().format())
         }
     })
     .font(Font::Subheadline)
@@ -144,8 +148,8 @@ fn quarter_summary_footer(state: AppState, offset: i32) -> impl Piece {
         label(move || {
             let q = (footer_state.current_quarter.get() as i32 + offset).clamp(0, 3) as usize;
             match rounded_quarter_final_average(footer_state, q) {
-                Some(avg) => format!("Средний балл: {avg}"),
-                None => "Средний балл: —".to_string(),
+                Some(avg) => format!("{}: {avg}", crate::res::str::diary_average().format()),
+                None => format!("{}: —", crate::res::str::diary_average().format()),
             }
         })
         .font(Font::Headline)
@@ -164,16 +168,16 @@ fn quarter_summary_footer(state: AppState, offset: i32) -> impl Piece {
 
 fn quarter_summary_header() -> impl Piece {
     row((
-        label("Предмет")
+        label(crate::res::str::diary_subject())
             .font(Font::Caption)
             .secondary()
             .grow(Dimension::Both),
-        zstack((label("Ср. балл")
+        zstack((label(crate::res::str::diary_stat_average_short())
             .font(Font::Caption)
             .secondary()
             .align(TextAlign::Center),))
         .width(72.0),
-        zstack((label("Выставл.")
+        zstack((label(crate::res::str::diary_final())
             .font(Font::Caption)
             .secondary()
             .align(TextAlign::Center),))
@@ -190,7 +194,7 @@ fn quarter_summary_header() -> impl Piece {
 
 fn year_summary_header() -> impl Piece {
     row((
-        label("Предмет")
+        label(crate::res::str::diary_subject())
             .font(Font::Caption)
             .secondary()
             .grow(Dimension::Both),
@@ -214,12 +218,12 @@ fn year_summary_header() -> impl Piece {
             .secondary()
             .align(TextAlign::Center),))
         .width(28.0),
-        zstack((label("Ср.")
+        zstack((label(crate::res::str::diary_stat_average_short())
             .font(Font::Caption)
             .secondary()
             .align(TextAlign::Center),))
         .width(42.0),
-        zstack((label("Год")
+        zstack((label(crate::res::str::diary_period_year())
             .font(Font::Caption)
             .secondary()
             .align(TextAlign::Center),))

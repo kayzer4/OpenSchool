@@ -2,8 +2,6 @@ use crate::app::AppState;
 use crate::app::preferences::haptics;
 use day::prelude::*;
 use day::pullrefresh::pull_to_refresh;
-#[cfg(test)]
-use openschool_api::entities::WeekActivity;
 
 use std::sync::atomic::{AtomicI32, AtomicU64};
 
@@ -30,6 +28,7 @@ pub fn render() -> impl Piece {
     let show_summary = Signal::new(false);
     let refreshing = Signal::new(false);
     let period_revision = Signal::new(0u64);
+    crate::components::refresh::finish_when_load_settles(state, refreshing);
 
     diary_scroll(
         state,
@@ -66,9 +65,7 @@ fn diary_scroll(state: AppState, refreshing: Signal<bool>, content: impl Piece) 
     pull_to_refresh(refreshing, scroll_view)
         .on_refresh(move || {
             haptics::tick();
-            if state.is_authenticated.get() {
-                crate::pages::diary::data::load_all(state);
-            }
+            crate::components::refresh::reload_diary(state, refreshing);
         })
         .grow(Dimension::Both)
 }
@@ -80,12 +77,13 @@ mod period;
 #[path = "summary.rs"]
 mod summary;
 
+#[cfg(all(test, feature = "mock"))]
+use openschool_api::entities::WeekActivity;
 use pager::week_view;
 #[cfg(test)]
 use pager::{pager_drag, summary_drag};
 use period::{quarter_tabs, sub_tabs};
 use summary::summary_view;
-
 
 #[cfg(all(test, feature = "mock"))]
 mod header_tests {
@@ -199,7 +197,7 @@ mod header_tests {
                 .borrow()
                 .widgets
                 .values()
-                .any(|w| w.text == "Нет данных за этот период")
+                .any(|w| w.text == crate::res::str::diary_no_data_period().format())
         );
         state.week_quarters.set(vec![None; 3]);
         day::reactive::flush_sync();

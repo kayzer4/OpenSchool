@@ -1,3 +1,5 @@
+mod serde_helpers;
+
 pub mod lesson;
 pub mod schedule;
 pub mod school;

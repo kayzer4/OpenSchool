@@ -57,6 +57,6 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Для входа в приложение</string>
+	<string>Use biometrics to unlock your account</string>
 </dict>
 </plist>

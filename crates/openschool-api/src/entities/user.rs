@@ -1,16 +1,5 @@
-use serde::{Deserialize, Deserializer, Serialize};
-
-fn null_string<'de, D>(deserializer: D) -> Result<String, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
-    match opt {
-        Some(serde_json::Value::String(s)) => Ok(s),
-        Some(serde_json::Value::Number(n)) => Ok(n.to_string()),
-        _ => Ok(String::new()),
-    }
-}
+use super::serde_helpers::null_string;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StudentForParent {
@@ -60,7 +49,10 @@ impl UserInfo {
     pub fn is_student(&self) -> bool {
         self.person_kind.eq_ignore_ascii_case("PUPIL")
             || self.person_kind.eq_ignore_ascii_case("STUDENT")
-            || self.roles.iter().any(|r| r.eq_ignore_ascii_case("PUPIL") || r.eq_ignore_ascii_case("STUDENT"))
+            || self
+                .roles
+                .iter()
+                .any(|r| r.eq_ignore_ascii_case("PUPIL") || r.eq_ignore_ascii_case("STUDENT"))
     }
 
     pub fn children(&self) -> &[StudentForParent] {
@@ -174,4 +166,3 @@ mod tests {
         assert_eq!(u.children()[0].full_name, "Петров Петр");
     }
 }
-

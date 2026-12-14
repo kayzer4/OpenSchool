@@ -213,7 +213,7 @@ pub const INFO: Color = Color::hex(0x3B82F6);
 
 pub const GRAY_100: Color = Color::hex(0xF1F5F9);
 pub const GRAY_200: Color = Color::hex(0xE2E8F0);
-pub const GRAY_300: Color = Color::hex(0xCBd5E1);
+pub const GRAY_300: Color = Color::hex(0xCBD5E1);
 pub const GRAY_400: Color = Color::hex(0x94A3B8);
 pub const GRAY_500: Color = Color::hex(0x64748B);
 pub const GRAY_600: Color = Color::hex(0x475569);

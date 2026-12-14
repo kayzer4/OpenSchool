@@ -1,15 +1,14 @@
-
 pub mod app;
-pub mod pages;
-pub mod ios;
 pub mod components;
+pub mod ios;
+pub mod pages;
 
 pub mod swiftui {
     include!(concat!(env!("OUT_DIR"), "/day_swiftui.rs"));
 }
 
+pub use app::window::{root, window};
 pub use app::{AppState, Section};
-pub use app::window::{window, root};
 
 day::day_start!(options: app::window(), app::root);
 

@@ -21,7 +21,17 @@ pub fn section_title(section: Section) -> String {
 }
 
 pub fn toolbar(state: AppState) -> Vec<ToolbarEntry> {
-    if state.pin_lock_active.get() || state.pin_setup_active.get() {
+    if state.pin_setup_active.get() {
+        vec![
+            toolbar_button(day::id!(pin_setup_back), res::str::pin_back())
+                .icon(Symbol::Back)
+                .placement(ToolbarPlacement::Navigation)
+                .action(move || {
+                    crate::app::preferences::haptics::tick();
+                    crate::pages::pin::close_setup(state);
+                }),
+        ]
+    } else if state.pin_lock_active.get() {
         Vec::new()
     } else if state.is_authenticated.get() {
         super::connection_status::toolbar(state)

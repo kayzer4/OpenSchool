@@ -1,10 +1,10 @@
 [package]
 name = "openschool-api"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 description = "Unofficial API client for diary.e-schools.by (e-schools.by diary)"
 license = "MIT"
-repository = "https://github.com/wancareri/openschool"
+repository = "https://github.com/kayzer4/OpenSchool"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -13,6 +13,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "blo
 urlencoding = "2"
 base64 = "0.22"
 regex = "1"
+log = "0.4"
 
 [features]
 default = ["tls-rustls"]

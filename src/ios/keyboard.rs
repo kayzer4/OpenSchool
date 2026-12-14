@@ -153,11 +153,19 @@ mod ios {
     }
 
     fn transform(lift: CGFloat) -> CGAffineTransform {
-        CGAffineTransform { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: -lift }
+        CGAffineTransform {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: 0.0,
+            ty: -lift,
+        }
     }
 
     pub fn register_follower_view(view: &Retained<UIView>) {
-        let lift = page_for_view(view).filter(|page| contains_first_responder(page))
+        let lift = page_for_view(view)
+            .filter(|page| contains_first_responder(page))
             .map_or(0.0, |_| CURRENT_LIFT.with(Cell::get));
         unsafe {
             let _: () = objc2::msg_send![&**view, setTransform: transform(lift)];
@@ -185,19 +193,30 @@ mod ios {
     }
 
     pub(super) fn sync_follower_for_responder(field: &UIView) {
-        if !field.isFirstResponder() { return; }
-        let Some(page) = page_for_view(field) else { return; };
+        if !field.isFirstResponder() {
+            return;
+        }
+        let Some(page) = page_for_view(field) else {
+            return;
+        };
         let lift = CURRENT_LIFT.with(Cell::get);
-        let followers: Vec<_> = visible_followers().into_iter()
-            .filter(|view| view.isDescendantOfView(&page)).collect();
+        let followers: Vec<_> = visible_followers()
+            .into_iter()
+            .filter(|view| view.isDescendantOfView(&page))
+            .collect();
         let mtm = field.mtm();
         let animations = block2::RcBlock::new(move || {
-            for view in &followers { view.setTransform(transform(lift)); }
+            for view in &followers {
+                view.setTransform(transform(lift));
+            }
         });
         UIView::animateWithDuration_delay_options_animations_completion(
-            0.2, 0.0, UIViewAnimationOptions::CurveEaseOut
-                | UIViewAnimationOptions::BeginFromCurrentState,
-            &animations, None, mtm,
+            0.2,
+            0.0,
+            UIViewAnimationOptions::CurveEaseOut | UIViewAnimationOptions::BeginFromCurrentState,
+            &animations,
+            None,
+            mtm,
         );
     }
 
@@ -205,10 +224,12 @@ mod ios {
         FOLLOWERS.with(|all| {
             let mut all = all.borrow_mut();
             all.retain(|weak| weak.load().is_some());
-            all.iter().filter_map(|weak| {
-                let view = weak.load()?;
-                view.window().is_some().then_some(view)
-            }).collect()
+            all.iter()
+                .filter_map(|weak| {
+                    let view = weak.load()?;
+                    view.window().is_some().then_some(view)
+                })
+                .collect()
         })
     }
 

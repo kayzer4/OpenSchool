@@ -6,11 +6,7 @@ pub fn render(state: AppState, size: f64) -> impl Piece {
     render_gated(state, size, || true)
 }
 
-pub fn render_gated(
-    state: AppState,
-    size: f64,
-    active: impl Fn() -> bool + 'static,
-) -> impl Piece {
+pub fn render_gated(state: AppState, size: f64, active: impl Fn() -> bool + 'static) -> impl Piece {
     let angle = Signal::new(0.0);
     let spin = angle;
     zstack((

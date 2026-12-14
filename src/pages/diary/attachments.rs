@@ -1,5 +1,15 @@
+//! Lesson attachment parsing, secure downloading, and native presentation.
+//!
+//! URL validation and download limits live next to the transport code. UI
+//! actions call [`open_or_preview_attachment`] or [`share_attachment`], while
+//! the shared [`use_attachment`] path handles cache hits, loading indicators,
+//! cancellation tickets, and worker recovery consistently.
+
 use crate::app::AppState;
 use std::path::{Path, PathBuf};
+
+mod parser;
+pub(crate) use parser::parse_attachments;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LessonAttachment {
@@ -17,8 +27,10 @@ unsafe extern "C" {
     fn openschool_open_url(url: *const std::ffi::c_char);
 }
 
-pub fn native_quicklook(path: &str) {
-    crate::ios::nslog::nslog(&format!("[Attachments] native_quicklook: {path}"));
+pub(crate) fn native_quicklook(path: &str) {
+    crate::ios::nslog::nslog("[Attachments] Opening local preview");
+    #[cfg(feature = "material")]
+    let _ = path;
     #[cfg(any(feature = "uikit", feature = "appkit"))]
     {
         if let Ok(c_path) = std::ffi::CString::new(path) {
@@ -36,8 +48,10 @@ pub fn native_quicklook(path: &str) {
     });
 }
 
-pub fn native_share(path: &str) {
-    crate::ios::nslog::nslog(&format!("[Attachments] native_share: {path}"));
+pub(crate) fn native_share(path: &str) {
+    crate::ios::nslog::nslog("[Attachments] Sharing local file");
+    #[cfg(feature = "material")]
+    let _ = path;
     #[cfg(any(feature = "uikit", feature = "appkit"))]
     {
         if let Ok(c_path) = std::ffi::CString::new(path) {
@@ -49,16 +63,27 @@ pub fn native_share(path: &str) {
     let p = path.to_string();
     #[cfg(not(feature = "material"))]
     day::task(async move {
-        if let Ok(url) = reqwest::Url::from_file_path(&p) {
-            if !day::share_url(url.as_str(), "") {
-                day::prelude::open_url(url.as_str());
-            }
+        if let Ok(url) = reqwest::Url::from_file_path(&p)
+            && !day::share_url(url.as_str(), "")
+        {
+            day::prelude::open_url(url.as_str());
         }
     });
 }
 
-pub fn native_open_url(url: &str) {
-    crate::ios::nslog::nslog(&format!("[Attachments] native_open_url: {url}"));
+pub(crate) fn native_open_url(url: &str) {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        crate::ios::nslog::nslog("[Attachments] Refused malformed external URL");
+        return;
+    };
+    if parsed.scheme() != "https" || parsed.host_str().is_none() {
+        crate::ios::nslog::nslog("[Attachments] Refused non-HTTPS external URL");
+        return;
+    }
+    crate::ios::nslog::nslog(&format!(
+        "[Attachments] Opening HTTPS host: {}",
+        parsed.host_str().unwrap_or("unknown")
+    ));
     #[cfg(any(feature = "uikit", feature = "appkit"))]
     {
         if let Ok(c_url) = std::ffi::CString::new(url) {
@@ -67,16 +92,6 @@ pub fn native_open_url(url: &str) {
         }
     }
     day::prelude::open_url(url);
-}
-
-fn format_size(bytes: u64) -> String {
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if bytes < 1024 * 1024 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else {
-        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
-    }
 }
 
 fn sanitize_filename(name: &str) -> String {
@@ -113,7 +128,10 @@ fn sanitize_filename(name: &str) -> String {
     sanitized[..end].to_string()
 }
 
-fn may_send_token(url: &reqwest::Url) -> bool {
+/// The only origin trusted with both authenticated requests and downloaded
+/// lesson files. Keep this check shared: widening one path but not the other
+/// would create an inconsistent token or file-origin policy.
+fn is_trusted_school_url(url: &reqwest::Url) -> bool {
     url.scheme() == "https"
         && url.host_str() == Some("diary.e-schools.by")
         && url.port_or_known_default() == Some(443)
@@ -121,145 +139,12 @@ fn may_send_token(url: &reqwest::Url) -> bool {
         && url.password().is_none()
 }
 
-pub fn parse_attachments(raw_json: &str) -> Vec<LessonAttachment> {
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw_json) else {
-        return Vec::new();
-    };
-
-    let mut result = Vec::new();
-
-    fn parse_single_item(
-        item: &serde_json::Value,
-        default_is_link: bool,
-    ) -> Option<LessonAttachment> {
-        let id = item
-            .get("id")
-            .or_else(|| item.get("uuid"))
-            .and_then(|v| {
-                v.as_str()
-                    .map(|s| s.to_string())
-                    .or_else(|| v.as_i64().map(|n| n.to_string()))
-            })
-            .unwrap_or_default();
-
-        let title = item
-            .get("title")
-            .or_else(|| item.get("name"))
-            .or_else(|| item.get("file_name"))
-            .or_else(|| item.get("filename"))
-            .or_else(|| item.get("original_filename"))
-            .or_else(|| item.get("description"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-
-        let raw_url = item
-            .get("url")
-            .or_else(|| item.get("file_url"))
-            .or_else(|| item.get("file"))
-            .or_else(|| item.get("link"))
-            .or_else(|| item.get("download_url"))
-            .or_else(|| item.get("href"))
-            .or_else(|| item.get("src"))
-            .or_else(|| item.get("path"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-
-        if raw_url.is_empty() && title.is_empty() {
-            return None;
-        }
-
-        let mut is_link = default_is_link;
-        if let Some(kind) = item.get("type").and_then(|v| v.as_str()) {
-            if kind == "link" || kind == "url" {
-                is_link = true;
-            } else if kind == "file" || kind == "attachment" {
-                is_link = false;
-            }
-        }
-        if item
-            .get("is_link")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-        {
-            is_link = true;
-        }
-
-        let full_url = if raw_url.starts_with("http://") || raw_url.starts_with("https://") {
-            raw_url.to_string()
-        } else if raw_url.starts_with('/') {
-            format!("https://diary.e-schools.by{raw_url}")
-        } else if !raw_url.is_empty() {
-            format!("https://diary.e-schools.by/{raw_url}")
-        } else {
-            String::new()
-        };
-
-        let clean_title = if !title.trim().is_empty() {
-            title.trim().to_string()
-        } else if let Some(last) = full_url.split('/').last().filter(|s| !s.is_empty()) {
-            urlencoding::decode(last)
-                .map(|s| s.into_owned())
-                .unwrap_or_else(|_| last.to_string())
-        } else {
-            "Файл".to_string()
-        };
-
-        let file_size = item
-            .get("file_size")
-            .or_else(|| item.get("size"))
-            .or_else(|| item.get("bytes"))
-            .and_then(|v| v.as_u64())
-            .map(format_size);
-
-        Some(LessonAttachment {
-            id,
-            title: clean_title,
-            url: full_url,
-            is_link,
-            file_size,
-        })
-    }
-
-    match &val {
-        serde_json::Value::Array(arr) => {
-            for it in arr {
-                if let Some(att) = parse_single_item(it, false) {
-                    result.push(att);
-                }
-            }
-        }
-        serde_json::Value::Object(map) => {
-            if let Some(serde_json::Value::Array(arr)) = map
-                .get("attachments")
-                .or_else(|| map.get("files"))
-                .or_else(|| map.get("items"))
-            {
-                for it in arr {
-                    if let Some(att) = parse_single_item(it, false) {
-                        result.push(att);
-                    }
-                }
-            }
-            if let Some(serde_json::Value::Array(arr)) = map.get("links") {
-                for it in arr {
-                    if let Some(att) = parse_single_item(it, true) {
-                        result.push(att);
-                    }
-                }
-            }
-            if result.is_empty() {
-                if let Some(att) = parse_single_item(&val, false) {
-                    result.push(att);
-                }
-            }
-        }
-        _ => {}
-    }
-
-    result
-}
-
-pub fn download_to_path(token: &str, file_url: &str, dest_path: &Path) -> Result<String, String> {
+fn download_to_path(
+    token: &str,
+    file_url: &str,
+    dest_path: &Path,
+    should_continue: impl Fn() -> bool,
+) -> Result<String, String> {
     let full_url = if file_url.starts_with("http://") || file_url.starts_with("https://") {
         file_url.to_string()
     } else if file_url.starts_with('/') {
@@ -268,45 +153,48 @@ pub fn download_to_path(token: &str, file_url: &str, dest_path: &Path) -> Result
         format!("https://diary.e-schools.by/{file_url}")
     };
 
+    let url = reqwest::Url::parse(&full_url).map_err(|_| "Invalid attachment URL".to_string())?;
+    if !is_trusted_school_url(&url) {
+        return Err("Attachment download URL is outside the school origin".into());
+    }
     crate::ios::nslog::nslog(&format!(
-        "[Attachments] Downloading: {full_url} -> {:?}",
-        dest_path
+        "[Attachments] Downloading from HTTPS host: {}",
+        url.host_str().unwrap_or("unknown")
     ));
 
     if let Some(parent) = dest_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent).map_err(|e| format!("Directory create error: {e}"))?;
     }
-
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(60))
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.previous().len() >= 10 {
                 attempt.error("Too many redirects")
             } else if attempt.url().scheme() != "https" {
                 attempt.error("Insecure attachment redirect")
+            } else if !is_trusted_school_url(attempt.url()) {
+                attempt.error("Cross-origin attachment redirect")
             } else {
                 attempt.follow()
             }
         }))
         .build()
-        .map_err(|e| format!("Client build error: {e}"))?;
+        .map_err(|_| "Attachment client initialization failed".to_string())?;
 
-    let url = reqwest::Url::parse(&full_url).map_err(|e| format!("Invalid URL: {e}"))?;
-    if !matches!(url.scheme(), "http" | "https") {
-        return Err("Unsupported attachment URL scheme".into());
-    }
     let mut req = client.get(url.clone());
-    if !token.is_empty() && may_send_token(&url) {
+    if !token.is_empty() && is_trusted_school_url(&url) {
         req = req.header(reqwest::header::AUTHORIZATION, token);
     }
 
-    let resp = req.send().map_err(|e| format!("HTTP send error: {e}"))?;
+    let resp = req
+        .send()
+        .map_err(|_| "Attachment download request failed".to_string())?;
 
     if !resp.status().is_success() {
         return Err(format!("Download returned HTTP {}", resp.status()));
     }
 
-    use std::io::Read;
+    use std::io::{Read, Write};
     let limit = 100 * 1024 * 1024;
     if resp.content_length().is_some_and(|size| size > limit) {
         return Err("Attachment exceeds 100 MB".into());
@@ -316,8 +204,22 @@ pub fn download_to_path(token: &str, file_url: &str, dest_path: &Path) -> Result
         let mut file =
             std::fs::File::create(&temp_path).map_err(|e| format!("File create error: {e}"))?;
         let mut limited_reader = resp.take(limit + 1);
-        let bytes = std::io::copy(&mut limited_reader, &mut file)
-            .map_err(|e| format!("File write error: {e}"))?;
+        let mut buffer = [0u8; 16 * 1024];
+        let mut bytes = 0u64;
+        loop {
+            if !should_continue() {
+                return Err("Attachment download cancelled".into());
+            }
+            let read = limited_reader
+                .read(&mut buffer)
+                .map_err(|e| format!("File read error: {e}"))?;
+            if read == 0 {
+                break;
+            }
+            file.write_all(&buffer[..read])
+                .map_err(|e| format!("File write error: {e}"))?;
+            bytes = bytes.saturating_add(read as u64);
+        }
         if bytes > limit {
             return Err("Attachment exceeds 100 MB".into());
         }
@@ -335,8 +237,7 @@ pub fn download_to_path(token: &str, file_url: &str, dest_path: &Path) -> Result
     let bytes_copied = result?;
 
     crate::ios::nslog::nslog(&format!(
-        "[Attachments] Successfully saved {bytes_copied} bytes to {:?}",
-        dest_path
+        "[Attachments] Successfully saved {bytes_copied} bytes"
     ));
 
     dest_path
@@ -345,22 +246,16 @@ pub fn download_to_path(token: &str, file_url: &str, dest_path: &Path) -> Result
         .ok_or_else(|| "Invalid UTF-8 in destination path".to_string())
 }
 
-pub fn get_local_path_for_attachment(att: &LessonAttachment) -> PathBuf {
-    #[cfg(feature = "uikit")]
-    let base_dir = {
-        let ns_str = objc2_foundation::NSTemporaryDirectory();
-        PathBuf::from(ns_str.to_string()).join("openschool_attachments")
-    };
-    #[cfg(not(feature = "uikit"))]
-    let base_dir = std::env::temp_dir().join("openschool_attachments");
+pub(crate) fn get_local_path_for_attachment(att: &LessonAttachment) -> PathBuf {
+    let base_dir = attachment_cache_root();
 
     let mut safe_name = sanitize_filename(&att.title);
-    if !safe_name.contains('.') {
-        if let Some(ext) = Path::new(&att.url).extension().and_then(|e| e.to_str()) {
-            let clean_ext: String = ext.chars().take_while(|c| c.is_alphanumeric()).collect();
-            if !clean_ext.is_empty() {
-                safe_name = format!("{safe_name}.{clean_ext}");
-            }
+    if !safe_name.contains('.')
+        && let Some(ext) = Path::new(&att.url).extension().and_then(|e| e.to_str())
+    {
+        let clean_ext: String = ext.chars().take_while(|c| c.is_alphanumeric()).collect();
+        if !clean_ext.is_empty() {
+            safe_name = format!("{safe_name}.{clean_ext}");
         }
     }
     use sha2::{Digest, Sha256};
@@ -371,128 +266,159 @@ pub fn get_local_path_for_attachment(att: &LessonAttachment) -> PathBuf {
         &att.id,
         &att.url,
     ))
-    .unwrap();
+    .unwrap_or_default();
     base_dir
         .join(format!("{:x}", Sha256::digest(identity)))
         .join(&safe_name)
 }
 
-pub fn is_attachment_downloaded(att: &LessonAttachment) -> bool {
+fn attachment_cache_root() -> PathBuf {
+    #[cfg(feature = "uikit")]
+    let base_dir = {
+        let ns_str = objc2_foundation::NSTemporaryDirectory();
+        PathBuf::from(ns_str.to_string()).join("openschool_attachments")
+    };
+    #[cfg(not(feature = "uikit"))]
+    let base_dir = std::env::temp_dir().join("openschool_attachments");
+    base_dir
+}
+
+pub(crate) fn clear_download_cache() {
+    let root = attachment_cache_root();
+    if let Err(error) = std::fs::remove_dir_all(&root)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        crate::ios::nslog::nslog(&format!("[Attachments] Cache cleanup failed: {error}"));
+    }
+}
+
+pub(crate) fn is_attachment_downloaded(att: &LessonAttachment) -> bool {
     let p = get_local_path_for_attachment(att);
     p.exists() && std::fs::metadata(&p).map(|m| m.len() > 0).unwrap_or(false)
 }
 
-pub fn open_or_preview_attachment(state: AppState, att: &LessonAttachment) {
-    if att.is_link {
-        native_open_url(&att.url);
+pub(crate) fn open_or_preview_attachment(state: AppState, att: &LessonAttachment) {
+    use_attachment(state, att, AttachmentUse::Preview);
+}
+
+pub(crate) fn share_attachment(state: AppState, att: &LessonAttachment) {
+    use_attachment(state, att, AttachmentUse::Share);
+}
+
+#[derive(Clone, Copy)]
+enum AttachmentUse {
+    Preview,
+    Share,
+}
+
+impl AttachmentUse {
+    fn present(self, path: &str) {
+        match self {
+            Self::Preview => native_quicklook(path),
+            Self::Share => native_share(path),
+        }
+    }
+
+    fn failure_message(self) -> &'static str {
+        match self {
+            Self::Preview => "[Attachments] Download failed",
+            Self::Share => "[Attachments] Download for share failed",
+        }
+    }
+}
+
+/// Opens a link immediately or ensures a downloadable attachment exists
+/// locally before passing it to the selected native action.
+fn use_attachment(state: AppState, attachment: &LessonAttachment, use_as: AttachmentUse) {
+    if attachment.is_link {
+        native_open_url(&attachment.url);
         return;
     }
 
-    let target_path = get_local_path_for_attachment(att);
-    if target_path.exists()
-        && std::fs::metadata(&target_path)
-            .map(|m| m.len() > 0)
-            .unwrap_or(false)
-    {
-        if let Some(path_str) = target_path.to_str() {
-            native_quicklook(path_str);
+    let target_path = get_local_path_for_attachment(attachment);
+    if is_attachment_downloaded(attachment) {
+        if let Some(path) = target_path.to_str() {
+            use_as.present(path);
         }
         return;
     }
 
-    let att_id = if !att.id.is_empty() {
-        att.id.clone()
-    } else {
-        att.url.clone()
-    };
-    let mut cur = state.downloading_files.get();
-    cur.insert(att_id.clone());
-    state.downloading_files.set(cur);
-
-    let url = att.url.clone();
-    let id_clone = att_id.clone();
-    let token = crate::app::data::credentials::load("auth.token").unwrap_or_default();
-
-    let request = crate::app::data::session::ticket();
-    std::thread::spawn(move || {
-        let res = download_to_path(&token, &url, &target_path);
-
-        request.publish(move |_| {
-            if let Some(state) = AppState::get_main() {
-                let mut cur = state.downloading_files.get();
-                cur.remove(&id_clone);
-                state.downloading_files.set(cur);
-            }
-
-            match res {
-                Ok(path) => {
-                    native_quicklook(&path);
-                }
-                Err(err) => {
-                    crate::ios::nslog::nslog(&format!("[Attachments] Download failed: {err}"));
-                }
-            }
-        });
-    });
-}
-
-pub fn share_attachment(state: AppState, att: &LessonAttachment) {
-    if att.is_link {
-        native_open_url(&att.url);
+    let Some(token) = crate::pages::login::auth::get_token().filter(|token| !token.is_empty())
+    else {
+        state
+            .error_msg
+            .set("http.unauthorized: session expired".into());
         return;
-    }
+    };
 
-    let target_path = get_local_path_for_attachment(att);
-    if target_path.exists()
-        && std::fs::metadata(&target_path)
-            .map(|m| m.len() > 0)
-            .unwrap_or(false)
+    let attachment_id = attachment_identifier(attachment);
+    if state
+        .downloading_files
+        .with(|downloads| downloads.contains(&attachment_id))
     {
-        if let Some(path_str) = target_path.to_str() {
-            native_share(path_str);
-        }
         return;
     }
+    state.downloading_files.update(|downloads| {
+        downloads.insert(attachment_id.clone());
+    });
 
-    let att_id = if !att.id.is_empty() {
-        att.id.clone()
+    let url = attachment.url.clone();
+    let ticket = crate::app::data::session::ticket();
+    let panic_ticket = ticket;
+    let completed_id = attachment_id.clone();
+    let panic_id = attachment_id;
+
+    crate::app::data::worker::spawn_guarded(
+        "attachment-download",
+        move || {
+            if !ticket.is_current() {
+                return;
+            }
+            let result = download_to_path(&token, &url, &target_path, || ticket.is_current());
+            if !ticket.is_current() {
+                if let Ok(path) = &result {
+                    let _ = std::fs::remove_file(path);
+                }
+                return;
+            }
+            ticket.publish(move |state| {
+                finish_attachment_download(state, &completed_id);
+                match result {
+                    Ok(path) => use_as.present(&path),
+                    Err(_) => {
+                        crate::ios::nslog::nslog(use_as.failure_message());
+                        state.error_msg.set("attachment.download_failed".into());
+                    }
+                }
+            });
+        },
+        move || {
+            panic_ticket.publish(move |state| {
+                finish_attachment_download(state, &panic_id);
+                state.error_msg.set("attachment.download_failed".into());
+            });
+        },
+    );
+}
+
+/// Stable per-lesson identifier used for both download de-duplication and UI
+/// loading state. Some API items have no id, in which case their URL is the
+/// only stable identity available.
+pub(crate) fn attachment_identifier(attachment: &LessonAttachment) -> String {
+    if attachment.id.is_empty() {
+        attachment.url.clone()
     } else {
-        att.url.clone()
-    };
-    let mut cur = state.downloading_files.get();
-    cur.insert(att_id.clone());
-    state.downloading_files.set(cur);
+        attachment.id.clone()
+    }
+}
 
-    let url = att.url.clone();
-    let id_clone = att_id.clone();
-    let token = crate::app::data::credentials::load("auth.token").unwrap_or_default();
-
-    let request = crate::app::data::session::ticket();
-    std::thread::spawn(move || {
-        let res = download_to_path(&token, &url, &target_path);
-
-        request.publish(move |_| {
-            if let Some(state) = AppState::get_main() {
-                let mut cur = state.downloading_files.get();
-                cur.remove(&id_clone);
-                state.downloading_files.set(cur);
-            }
-
-            match res {
-                Ok(path) => {
-                    native_share(&path);
-                }
-                Err(err) => {
-                    crate::ios::nslog::nslog(&format!(
-                        "[Attachments] Download for share failed: {err}"
-                    ));
-                }
-            }
-        });
+fn finish_attachment_download(state: AppState, attachment_id: &str) {
+    state.downloading_files.update(|downloads| {
+        downloads.remove(attachment_id);
     });
 }
 
-pub fn fetch_attachments_async(state: AppState, lesson_uuid: &str) {
+pub(crate) fn fetch_attachments_async(state: AppState, lesson_uuid: &str) {
     if lesson_uuid.is_empty() {
         return;
     }
@@ -513,28 +439,46 @@ pub fn fetch_attachments_async(state: AppState, lesson_uuid: &str) {
     let school_id = crate::app::data::credentials::load("auth.school_id").unwrap_or_default();
     let class_id = crate::app::data::credentials::load("auth.class_id").unwrap_or_default();
     let profile_id = crate::app::data::credentials::load("auth.profile_id").unwrap_or_default();
+    if !has_attachment_context(&token, &school_id, &class_id, &profile_id) {
+        state.attachments_loading.update(|loading| {
+            loading.remove(&uuid);
+        });
+        crate::ios::nslog::nslog("[Attachments] Missing session context for metadata fetch");
+        state
+            .error_msg
+            .set("api.config: session context unavailable".into());
+        return;
+    }
 
     let request = crate::app::data::session::ticket();
-    std::thread::spawn(move || {
-        let client = openschool_api::client::blocking::build_client(&token);
-        let path =
-            openschool_api::client::endpoints::attachments(&school_id, &class_id, &profile_id, &uuid);
-        crate::ios::nslog::nslog(&format!("[Attachments] Fetching: {path}"));
+    let panic_request = request;
+    let panic_uuid = uuid.clone();
+    crate::app::data::worker::spawn_guarded(
+        "attachment-metadata-fetch",
+        move || {
+            let path = openschool_api::client::endpoints::attachments(
+                &school_id,
+                &class_id,
+                &profile_id,
+                &uuid,
+            );
+            crate::ios::nslog::nslog("[Attachments] Fetching attachment metadata");
 
-        match openschool_api::client::blocking::api_get_raw(&client, &path) {
-            Ok(raw) => {
-                crate::ios::nslog::nslog(&format!(
-                    "[Attachments] Response for {uuid} ({} bytes)",
-                    raw.len()
-                ));
-                let parsed = parse_attachments(&raw);
-                crate::ios::nslog::nslog(&format!(
-                    "[Attachments] Parsed {} items for {uuid}",
-                    parsed.len()
-                ));
+            let result = openschool_api::client::blocking::build_client(&token)
+                .and_then(|client| openschool_api::client::blocking::api_get_raw(&client, &path));
+            match result {
+                Ok(raw) => {
+                    crate::ios::nslog::nslog(&format!(
+                        "[Attachments] Metadata response ({} bytes)",
+                        raw.len()
+                    ));
+                    let parsed = parse_attachments(&raw);
+                    crate::ios::nslog::nslog(&format!(
+                        "[Attachments] Parsed {} items",
+                        parsed.len()
+                    ));
 
-                request.publish(move |_| {
-                    if let Some(state) = AppState::get_main() {
+                    request.publish(move |state| {
                         let mut atts = state.lesson_attachments.get();
                         atts.insert(uuid.clone(), parsed);
                         state.lesson_attachments.set(atts);
@@ -542,21 +486,32 @@ pub fn fetch_attachments_async(state: AppState, lesson_uuid: &str) {
                         let mut loading = state.attachments_loading.get();
                         loading.remove(&uuid);
                         state.attachments_loading.set(loading);
-                    }
-                });
-            }
-            Err(e) => {
-                crate::ios::nslog::nslog(&format!("[Attachments] Fetch failed for {uuid}: {e}"));
-                request.publish(move |_| {
-                    if let Some(state) = AppState::get_main() {
+                    });
+                }
+                Err(_) => {
+                    crate::ios::nslog::nslog("[Attachments] Metadata fetch failed");
+                    request.publish(move |state| {
                         let mut loading = state.attachments_loading.get();
                         loading.remove(&uuid);
                         state.attachments_loading.set(loading);
-                    }
-                });
+                        state.error_msg.set("attachment.fetch_failed".into());
+                    });
+                }
             }
-        }
-    });
+        },
+        move || {
+            panic_request.publish(move |state| {
+                let mut loading = state.attachments_loading.get();
+                loading.remove(&panic_uuid);
+                state.attachments_loading.set(loading);
+                state.error_msg.set("attachment.fetch_failed".into());
+            });
+        },
+    );
+}
+
+fn has_attachment_context(token: &str, school_id: &str, class_id: &str, profile_id: &str) -> bool {
+    !token.is_empty() && !school_id.is_empty() && !class_id.is_empty() && !profile_id.is_empty()
 }
 
 #[cfg(test)]
@@ -572,11 +527,52 @@ mod tests {
             "http://diary.e-schools.by/file",
             "https://diary.e-schools.by:8443/file",
         ] {
-            assert!(!may_send_token(&reqwest::Url::parse(url).unwrap()), "{url}");
+            assert!(
+                !is_trusted_school_url(&reqwest::Url::parse(url).unwrap()),
+                "{url}"
+            );
         }
-        assert!(may_send_token(
+        assert!(is_trusted_school_url(
             &reqwest::Url::parse("https://diary.e-schools.by/file").unwrap()
         ));
+    }
+
+    #[test]
+    fn attachment_metadata_requires_complete_session_context() {
+        assert!(has_attachment_context(
+            "token", "school", "class", "profile"
+        ));
+        for context in [
+            ("", "school", "class", "profile"),
+            ("token", "", "class", "profile"),
+            ("token", "school", "", "profile"),
+            ("token", "school", "class", ""),
+        ] {
+            assert!(!has_attachment_context(
+                context.0, context.1, context.2, context.3
+            ));
+        }
+    }
+
+    #[test]
+    fn downloaded_files_are_confined_to_the_school_https_origin() {
+        for url in [
+            "https://diary.e-schools.by/file",
+            "https://diary.e-schools.by:443/file",
+        ] {
+            assert!(is_trusted_school_url(&reqwest::Url::parse(url).unwrap()));
+        }
+        for url in [
+            "http://diary.e-schools.by/file",
+            "https://files.e-schools.by/file",
+            "https://diary.e-schools.by.evil.test/file",
+            "https://diary.e-schools.by@evil.test/file",
+        ] {
+            assert!(
+                !is_trusted_school_url(&reqwest::Url::parse(url).unwrap()),
+                "{url}"
+            );
+        }
     }
 
     #[test]
@@ -598,6 +594,27 @@ mod tests {
         assert_eq!(
             get_local_path_for_attachment(&a),
             get_local_path_for_attachment(&a)
+        );
+    }
+
+    #[test]
+    fn attachment_identifier_uses_id_then_url() {
+        let with_id = LessonAttachment {
+            id: "server-id".into(),
+            title: "file".into(),
+            url: "https://diary.e-schools.by/file".into(),
+            is_link: false,
+            file_size: None,
+        };
+        assert_eq!(attachment_identifier(&with_id), "server-id");
+
+        let without_id = LessonAttachment {
+            id: String::new(),
+            ..with_id
+        };
+        assert_eq!(
+            attachment_identifier(&without_id),
+            "https://diary.e-schools.by/file"
         );
     }
 }

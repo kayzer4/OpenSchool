@@ -1,7 +1,7 @@
 use super::data::*;
 use crate::app::AppState;
-use crate::app::preferences::colors;
 use crate::app::format;
+use crate::app::preferences::colors;
 use day::prelude::*;
 
 pub(super) fn year_summary_at(state: AppState) -> impl Piece {
@@ -116,16 +116,16 @@ fn year_final_cell(state: AppState, subject: String) -> impl Piece {
     let s2 = state;
     let sj1 = subject.clone();
     let sj2 = subject;
-    zstack((label(move || {
-        final_mark_text(final_mark(s1, &sj1, "YEAR"))
-    })
-    .font(Font::Headline)
-    .color(
-        move || match final_mark(s2, &sj2, "YEAR").and_then(|v| v.parse::<f64>().ok()) {
-            Some(v) => format::avg_grade_color(v),
-            None => colors::SECONDARY,
-        },
+    zstack(
+        (label(move || final_mark_text(final_mark(s1, &sj1, "YEAR")))
+            .font(Font::Headline)
+            .color(
+                move || match final_mark(s2, &sj2, "YEAR").and_then(|v| v.parse::<f64>().ok()) {
+                    Some(v) => format::avg_grade_color(v),
+                    None => colors::SECONDARY,
+                },
+            )
+            .align(TextAlign::Center),),
     )
-    .align(TextAlign::Center),))
     .width(42.0)
 }

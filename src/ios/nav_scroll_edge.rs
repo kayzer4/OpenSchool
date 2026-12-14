@@ -1,4 +1,3 @@
-
 use dispatch2::{DispatchQueue, MainThreadBound};
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Weak, runtime::Sel};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
@@ -177,7 +176,10 @@ fn install_title_button(controller: &UIViewController, bar: &UINavigationBar) {
     };
     let Some(item) = bar.topItem() else { return };
     let title_view = item.titleView();
-    if title_view.as_ref().is_some_and(|view| view.tag() == DIARY_TITLE_BUTTON_TAG) {
+    if title_view
+        .as_ref()
+        .is_some_and(|view| view.tag() == DIARY_TITLE_BUTTON_TAG)
+    {
         return;
     }
     let label = title_view

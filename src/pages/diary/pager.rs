@@ -7,7 +7,7 @@ use super::PAD;
 use super::period::selected_quarter_has_current_week;
 use super::{SWIPE_GEN, SWIPE_PENDING};
 use crate::app::AppState;
-use crate::{components, app::format};
+use crate::{app::format, components};
 use day::prelude::*;
 use openschool_api::entities::{DaySchedule, LessonSlot};
 use std::sync::atomic::Ordering;
@@ -70,7 +70,7 @@ pub(super) fn week_view(state: AppState, period_revision: Signal<u64>) -> impl P
             },
         )
         .otherwise(|| {
-            label("Нет данных за этот период")
+            label(crate::res::str::diary_no_data_period())
                 .font(Font::Body)
                 .secondary()
                 .align(TextAlign::Center)
@@ -129,7 +129,7 @@ fn week_page(state: AppState, offset: i32, w: f64) -> impl Piece {
         when(
             move || is_loaded() && get_lessons().is_empty(),
             || {
-                label("Нет данных за этот период")
+                label(crate::res::str::diary_no_data_period())
                     .font(Font::Body)
                     .secondary()
                     .align(TextAlign::Center)
@@ -243,9 +243,9 @@ fn day_card_with(state: AppState, day_slot: ItemSlot<DaySchedule, u64>) -> impl 
                 label(move || {
                     let dow = s_dow.with(|d| d.day_of_week);
                     if dow >= 6 {
-                        "Выходной день"
+                        crate::res::str::schedule_day_off().format()
                     } else {
-                        "Нет уроков"
+                        crate::res::str::schedule_no_lessons().format()
                     }
                 })
                 .font(Font::Subheadline)

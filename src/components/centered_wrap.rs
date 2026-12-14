@@ -30,14 +30,18 @@ impl CenteredLayout {
         for &child in children {
             let size = cx.measure_child(child, Proposal::UNCONSTRAINED);
             let next = lines.last().map(|l| l.width + self.spacing + size.width);
-            if lines.is_empty() || next.zip(width).is_some_and(|(next, max)| next > max + 0.5) {
+            let starts_new_line =
+                lines.is_empty() || next.zip(width).is_some_and(|(next, max)| next > max + 0.5);
+            if starts_new_line {
                 lines.push(Line {
                     children: Vec::new(),
                     width: 0.0,
                     height: 0.0,
                 });
             }
-            let line = lines.last_mut().unwrap();
+            let Some(line) = lines.last_mut() else {
+                continue;
+            };
             if !line.children.is_empty() {
                 line.width += self.spacing;
             }

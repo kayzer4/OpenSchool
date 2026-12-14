@@ -28,7 +28,10 @@ fn transition_bars(view: &UIView, status: ConnStatus, mtm: MainThreadMarker) {
                 .into_iter()
                 .find(|s| crate::components::connection_status::title(*s) == label)
             });
-        if old_status.is_some_and(|old| crate::components::connection_status::icon_group(old) != crate::components::connection_status::icon_group(status)) {
+        if old_status.is_some_and(|old| {
+            crate::components::connection_status::icon_group(old)
+                != crate::components::connection_status::icon_group(status)
+        }) {
             let fade = CATransition::new();
             fade.setDuration(0.22);
             unsafe {

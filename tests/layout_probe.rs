@@ -1,4 +1,3 @@
-
 #![cfg(feature = "mock")]
 
 use day::prelude::*;
@@ -69,14 +68,10 @@ fn assert_centered(probe: &MockProbe, parent: &HashMap<u64, u64>, h: u64) {
 fn mark_chips_center_text() {
     let probe = boot(|| {
         column((
-            row((
-                chip("12.09", "5"),
-                chip("13.09", "4"),
-                chip("14.09", "5"),
-            ))
-            .spacing(6.0)
-            .fit(RowFit::WrapColumns { run_spacing: 6.0 })
-            .grow(Dimension::Width),
+            row((chip("12.09", "5"), chip("13.09", "4"), chip("14.09", "5")))
+                .spacing(6.0)
+                .fit(RowFit::WrapColumns { run_spacing: 6.0 })
+                .grow(Dimension::Width),
         ))
         .spacing(10.0)
         .padding(14.0)
@@ -97,17 +92,16 @@ fn mark_chips_center_text() {
         .collect();
     shells.sort_by(|a, b| a.partial_cmp(b).unwrap());
     shells.dedup_by(|a, b| (*a - *b).abs() <= 0.6);
-    assert_eq!(shells.len(), 1, "chips are not one uniform width: {shells:?}");
+    assert_eq!(
+        shells.len(),
+        1,
+        "chips are not one uniform width: {shells:?}"
+    );
 }
 
 #[test]
 fn goal_bar_full_width_centered() {
-    let probe = boot(|| {
-        column((goal_bar(),))
-            .spacing(10.0)
-            .padding(14.0)
-            .any()
-    });
+    let probe = boot(|| column((goal_bar(),)).spacing(10.0).padding(14.0).any());
     let parent = parents(&probe);
     for h in handles_with_text(&probe, "Цель") {
         assert_centered(&probe, &parent, h);
@@ -129,15 +123,13 @@ fn goal_bar_full_width_centered() {
 #[test]
 fn goal_value_box_centered() {
     let probe = boot(|| {
-        column((
-            row((
-                label("Цель по итогу:").grow(Dimension::Width),
-                column((label("42").font(Font::Title3),)).width(44.0),
-            ))
-            .spacing(8.0)
-            .align(VAlign::Center)
-            .grow(Dimension::Width),
+        column((row((
+            label("Цель по итогу:").grow(Dimension::Width),
+            column((label("42").font(Font::Title3),)).width(44.0),
         ))
+        .spacing(8.0)
+        .align(VAlign::Center)
+        .grow(Dimension::Width),))
         .spacing(10.0)
         .padding(14.0)
         .any()
@@ -158,7 +150,9 @@ fn goal_value_box_centered() {
 
 fn chip(date: &'static str, mark: &'static str) -> AnyPiece {
     column((
-        label(date).font(Font::Caption2).color(Color::rgba(0.5, 0.5, 0.5, 1.0)),
+        label(date)
+            .font(Font::Caption2)
+            .color(Color::rgba(0.5, 0.5, 0.5, 1.0)),
         label(mark).font(Font::Subheadline),
     ))
     .spacing(1.0)
@@ -177,11 +171,9 @@ fn chip(date: &'static str, mark: &'static str) -> AnyPiece {
 }
 
 fn goal_bar() -> AnyPiece {
-    column((
-        label("Цель")
-            .font(Font::Subheadline)
-            .color(Color::rgba(0.5, 0.5, 0.5, 1.0)),
-    ))
+    column((label("Цель")
+        .font(Font::Subheadline)
+        .color(Color::rgba(0.5, 0.5, 0.5, 1.0)),))
     .grow(Dimension::Width)
     .padding(Insets {
         top: 8.0,
@@ -196,16 +188,16 @@ fn goal_bar() -> AnyPiece {
 }
 
 fn plus_chip() -> AnyPiece {
-    column((
-        zstack((
-            column((
-                label(" ").font(Font::Caption2).color(Color::rgba(0.5, 0.5, 0.5, 1.0)),
-                label(" ").font(Font::Subheadline),
-            ))
-            .spacing(1.0),
-            label("+").font(Font::Subheadline),
-        )),
-    ))
+    column((zstack((
+        column((
+            label(" ")
+                .font(Font::Caption2)
+                .color(Color::rgba(0.5, 0.5, 0.5, 1.0)),
+            label(" ").font(Font::Subheadline),
+        ))
+        .spacing(1.0),
+        label("+").font(Font::Subheadline),
+    )),))
     .spacing(1.0)
     .align(HAlign::Center)
     .grow(Dimension::Width)
@@ -224,16 +216,10 @@ fn plus_chip() -> AnyPiece {
 #[test]
 fn plus_chip_matches_chip_height() {
     let probe = boot(|| {
-        column((
-            row((
-                chip("12.09", "5"),
-                plus_chip(),
-                chip("13.09", "4"),
-            ))
+        column((row((chip("12.09", "5"), plus_chip(), chip("13.09", "4")))
             .spacing(6.0)
             .fit(RowFit::WrapColumns { run_spacing: 6.0 })
-            .grow(Dimension::Width),
-        ))
+            .grow(Dimension::Width),))
         .spacing(10.0)
         .padding(14.0)
         .any()
@@ -254,14 +240,10 @@ fn plus_chip_matches_chip_height() {
 fn short_grid_line_stays_leading() {
     let probe = boot(|| {
         column((
-            row((
-                chip("12.09", "5"),
-                chip("13.09", "4"),
-                chip("14.09", "5"),
-            ))
-            .spacing(6.0)
-            .fit(RowFit::WrapColumns { run_spacing: 6.0 })
-            .grow(Dimension::Width),
+            row((chip("12.09", "5"), chip("13.09", "4"), chip("14.09", "5")))
+                .spacing(6.0)
+                .fit(RowFit::WrapColumns { run_spacing: 6.0 })
+                .grow(Dimension::Width),
         ))
         .spacing(10.0)
         .padding(14.0)
@@ -291,8 +273,7 @@ fn keypad_lines_center() {
     let probe = boot(|| {
         let keys: Vec<AnyPiece> = (0..16).map(|_| digit_key()).collect();
         column((
-            dayapp::components::centered_wrap::centered_wrap(keys, 6.0, 6.0)
-                .grow(Dimension::Width),
+            dayapp::components::centered_wrap::centered_wrap(keys, 6.0, 6.0).grow(Dimension::Width),
         ))
         .padding(14.0)
         .any()
@@ -317,7 +298,11 @@ fn keypad_lines_center() {
             _ => lines.push(vec![c]),
         }
     }
-    assert_eq!(lines.len(), 2, "16 keys should wrap into two lines: {lines:?}");
+    assert_eq!(
+        lines.len(),
+        2,
+        "16 keys should wrap into two lines: {lines:?}"
+    );
     let row_w = WINDOW_W - 28.0;
     for line in &lines {
         let left = line[0].1;

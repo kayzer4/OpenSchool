@@ -20,10 +20,10 @@ impl Ticket {
 
     pub fn publish(self, update: impl FnOnce(crate::app::AppState) + Send + 'static) {
         day::reactive::on_main(move || {
-            if self.is_current() {
-                if let Some(state) = crate::app::AppState::get_main() {
-                    update(state);
-                }
+            if self.is_current()
+                && let Some(state) = crate::app::AppState::get_main()
+            {
+                update(state);
             }
         });
     }

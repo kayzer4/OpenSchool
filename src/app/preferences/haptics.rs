@@ -1,11 +1,12 @@
-
 use crate::ios::nslog;
 pub use day_part_haptics::Haptic;
 
 const HAPTICS_KEY: &str = "app.haptics";
 
 pub fn is_enabled() -> bool {
-    day::prefs::get(HAPTICS_KEY).map(|v| v != "false").unwrap_or(true)
+    day::prefs::get(HAPTICS_KEY)
+        .map(|v| v != "false")
+        .unwrap_or(true)
 }
 
 pub fn set_enabled(on: bool) {

@@ -36,9 +36,7 @@ pub(super) fn auth_action_button<M>(
     // Keep this a plain UIKit button until the final native tweak.  Calling
     // `.prominent()` here makes Day install its normal filled configuration
     // after the glass configuration during initial realization.
-    let piece = button(title)
-        .enabled(enabled)
-        .action(action);
+    let piece = button(title).enabled(enabled).action(action);
     // Native callbacks must attach to the button itself, before Day's
     // sizing/padding wrappers. Otherwise no UIKit button is reached.
     #[cfg(feature = "uikit")]
@@ -112,15 +110,31 @@ pub fn auth_toolbar() -> Vec<ToolbarEntry> {
         ],
     )
     .icon(if dark { Symbol::Dark } else { Symbol::Light });
+    let input_diagnostics = menu_item(res::str::autofill_diagnostics_copy().format())
+        .id(day::id!(auth_copy_input_diagnostics))
+        .action(copy_input_diagnostics);
     vec![
         toolbar_menu(
             day::id!(auth_options),
             res::str::auth_options(),
-            vec![language, appearance],
+            vec![language, appearance, input_diagnostics],
         )
         .icon(Symbol::More)
         .placement(ToolbarPlacement::Primary),
     ]
+}
+
+/// Copies only the dedicated AutoFill trait snapshots. General application,
+/// network, and authentication logs are intentionally excluded.
+pub(super) fn copy_input_diagnostics() {
+    let diagnostics = crate::ios::nslog::autofill_diagnostics();
+    let text = if diagnostics.is_empty() {
+        res::str::autofill_diagnostics_empty().format()
+    } else {
+        diagnostics
+    };
+    day_part_clipboard::set_text(&text);
+    crate::app::preferences::haptics::tick();
 }
 
 pub(super) fn choose_auth_language(locale: &'static str) {

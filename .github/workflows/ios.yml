@@ -1,14 +1,15 @@
 name: Build iOS IPA
 
 on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+  # The normal push/PR build lives in build-all.yml. Keep this workflow as a
+  # manual iOS-only rebuild instead of spending two macOS runners per commit.
   workflow_dispatch:
 
 env:
   DAY_CLI_VERSION: "0.7.1"
+
+permissions:
+  contents: read
 
 jobs:
   build-ios:
@@ -49,10 +50,10 @@ jobs:
         run: cargo check --workspace --locked
 
       - name: Test app
-        run: cargo test -p openschool --tests --locked
+        run: cargo test -p openschool --locked
 
       - name: Test API
-        run: cargo test -p openschool-api --lib --locked
+        run: cargo test -p openschool-api --locked
 
       - name: Build and Pack iOS App
         run: day pack -t ios-uikit --profile release --no-sign --verbose
@@ -62,4 +63,5 @@ jobs:
         with:
           name: ios-ipa
           path: build/day/dist/*.ipa
+          if-no-files-found: error
           retention-days: 7

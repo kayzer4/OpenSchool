@@ -1,0 +1,291 @@
+//! Secure credential storage and token refresh lifecycle for the login flow.
+//!
+//! Interactive authentication stays in `auth.rs`; this module deliberately has
+//! no dependency on the login form or navigation state.
+
+use crate::app::AppState;
+use crate::app::data::credentials as secure;
+use crate::ios::nslog;
+use openschool_api::auth::Token;
+use std::sync::Mutex;
+
+const TOKEN_KEY: &str = "auth.token";
+const REFRESH_KEY: &str = "auth.refresh_token";
+const SCHOOL_ID_KEY: &str = "auth.school_id";
+const PROFILE_ID_KEY: &str = "auth.profile_id";
+const CLASS_ID_KEY: &str = "auth.class_id";
+const FULL_NAME_KEY: &str = "auth.full_name";
+const SCHOOL_NAME_KEY: &str = "auth.school_name";
+const USERNAME_KEY: &str = "auth.username";
+const PASSWORD_KEY: &str = "auth.password";
+const REMEMBER_KEY: &str = "auth.remember_me";
+const ACCOUNT_KEY: &str = "auth.account_id";
+
+static TOKEN_STORE: Mutex<()> = Mutex::new(());
+static REFRESH_LOCK: Mutex<()> = Mutex::new(());
+
+pub(super) fn persist_tokens(token: &Token) -> Result<(), String> {
+    let _lock = TOKEN_STORE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    secure::save_many_verified(&[
+        (TOKEN_KEY, &token.access_token),
+        (REFRESH_KEY, &token.refresh_token),
+    ])
+}
+
+pub fn ensure_account_id() -> bool {
+    if secure::load(ACCOUNT_KEY).is_none()
+        && let Some(token) = get_token()
+    {
+        use sha2::{Digest, Sha256};
+        let id = openschool_api::auth::extract_token_usi(&token)
+            .unwrap_or_else(|| format!("{:x}", Sha256::digest(token.as_bytes())));
+        if secure::save_verified(ACCOUNT_KEY, &id).is_err() {
+            return false;
+        }
+        crate::app::data::cache::invalidate_scope();
+    }
+    secure::load(ACCOUNT_KEY).is_some()
+}
+
+pub(super) fn remember_user(state: AppState, username: &str, remember: bool) {
+    if remember {
+        secure::save(USERNAME_KEY, username);
+    } else {
+        secure::delete(USERNAME_KEY);
+    }
+    secure::save(REMEMBER_KEY, if remember { "true" } else { "false" });
+    secure::delete(PASSWORD_KEY);
+    state.remember_me.set(remember);
+}
+
+pub fn logout_keys() {
+    let _lock = TOKEN_STORE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    for key in [
+        TOKEN_KEY,
+        REFRESH_KEY,
+        SCHOOL_ID_KEY,
+        PROFILE_ID_KEY,
+        CLASS_ID_KEY,
+        FULL_NAME_KEY,
+        SCHOOL_NAME_KEY,
+        REMEMBER_KEY,
+        PASSWORD_KEY,
+        ACCOUNT_KEY,
+    ] {
+        secure::delete(key);
+    }
+    if !crate::pages::pin::biometric::is_enabled() {
+        secure::delete(USERNAME_KEY);
+    }
+}
+
+pub fn save_token(state: AppState, access: &str, refresh: &str) {
+    if persist_tokens(&Token {
+        access_token: access.into(),
+        refresh_token: refresh.into(),
+    })
+    .is_err()
+        || !ensure_account_id()
+    {
+        logout_keys();
+        state
+            .error_msg
+            .set("api.config: secure storage unavailable".into());
+        return;
+    }
+    if state.is_authenticated.get() {
+        crate::pages::diary::data::load_all(state);
+    } else {
+        state.is_authenticated.set(true);
+    }
+}
+
+pub fn try_refresh_token() -> Option<String> {
+    let _refresh = REFRESH_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (old_refresh, account) = {
+        let _store = TOKEN_STORE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        (secure::load(REFRESH_KEY)?, secure::load(ACCOUNT_KEY))
+    };
+    let result = openschool_api::auth::refresh_access_token(&old_refresh);
+    match result {
+        Ok((access, refresh)) => {
+            let _store = TOKEN_STORE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if secure::load(REFRESH_KEY).as_deref() != Some(&old_refresh)
+                || secure::load(ACCOUNT_KEY) != account
+            {
+                return None;
+            }
+            if secure::save_many_verified(&[(TOKEN_KEY, &access), (REFRESH_KEY, &refresh)]).is_err()
+            {
+                return None;
+            }
+            Some(access)
+        }
+        Err(error) => {
+            nslog::nslog(&format!("[Auth] refresh failed: {}", error.kind().code()));
+            None
+        }
+    }
+}
+
+pub fn get_token() -> Option<String> {
+    secure::load(TOKEN_KEY)
+}
+
+pub fn has_stored_credentials() -> bool {
+    secure::load(USERNAME_KEY).is_some() && secure::load(REFRESH_KEY).is_some()
+}
+
+pub fn get_stored_ids() -> (String, String, String) {
+    (
+        secure::load(SCHOOL_ID_KEY).unwrap_or_default(),
+        secure::load(CLASS_ID_KEY).unwrap_or_default(),
+        secure::load(PROFILE_ID_KEY).unwrap_or_default(),
+    )
+}
+
+pub fn store_ids(
+    school_id: &str,
+    class_id: &str,
+    profile_id: &str,
+    full_name: &str,
+    school_name: &str,
+) -> Result<(), String> {
+    secure::save_many_verified(&[
+        (SCHOOL_ID_KEY, school_id),
+        (CLASS_ID_KEY, class_id),
+        (PROFILE_ID_KEY, profile_id),
+        (FULL_NAME_KEY, full_name),
+        (SCHOOL_NAME_KEY, school_name),
+    ])?;
+    crate::app::data::cache::invalidate_scope();
+    crate::app::data::cache::migrate_legacy_notes();
+    Ok(())
+}
+
+static BG_REFRESH_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static BG_REFRESH_ENABLED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+const TOKEN_REFRESH_LEEWAY: u64 = 5 * 60;
+const FALLBACK_REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(55 * 60);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RefreshReason {
+    ExpiringToken,
+    FallbackInterval,
+}
+
+fn refresh_reason(
+    token: &str,
+    now: u64,
+    fallback_elapsed: std::time::Duration,
+) -> Option<RefreshReason> {
+    match openschool_api::auth::extract_token_exp(token) {
+        Some(expiry) if expiry <= now.saturating_add(TOKEN_REFRESH_LEEWAY) => {
+            Some(RefreshReason::ExpiringToken)
+        }
+        Some(_) => None,
+        None if fallback_elapsed >= FALLBACK_REFRESH_INTERVAL => {
+            Some(RefreshReason::FallbackInterval)
+        }
+        None => None,
+    }
+}
+
+pub fn start_background_refresh() {
+    use std::sync::atomic::Ordering;
+
+    BG_REFRESH_ENABLED.store(true, Ordering::Release);
+    if BG_REFRESH_STARTED.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    crate::app::data::worker::spawn_guarded(
+        "background-token-refresh",
+        || {
+            let mut last_fallback_refresh = std::time::Instant::now();
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                if !BG_REFRESH_ENABLED.load(std::sync::atomic::Ordering::Acquire) {
+                    continue;
+                }
+                let Some(token) = get_token() else { continue };
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_secs())
+                    .unwrap_or(0);
+                let Some(reason) = refresh_reason(&token, now, last_fallback_refresh.elapsed())
+                else {
+                    continue;
+                };
+                let refreshed = try_refresh_token().is_some();
+                if refreshed || reason == RefreshReason::FallbackInterval {
+                    last_fallback_refresh = std::time::Instant::now();
+                }
+            }
+        },
+        || {
+            BG_REFRESH_STARTED.store(false, std::sync::atomic::Ordering::Release);
+            day::reactive::on_main_delayed(60_000, || {
+                if BG_REFRESH_ENABLED.load(std::sync::atomic::Ordering::Acquire) {
+                    start_background_refresh();
+                }
+            });
+        },
+    );
+}
+
+pub fn stop_background_refresh() {
+    BG_REFRESH_ENABLED.store(false, std::sync::atomic::Ordering::Release);
+}
+
+#[cfg(all(test, feature = "mock"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fallback_refresh_is_throttled_even_after_a_failed_attempt() {
+        assert_eq!(
+            refresh_reason("not-a-jwt", 1_000, FALLBACK_REFRESH_INTERVAL),
+            Some(RefreshReason::FallbackInterval)
+        );
+        assert_eq!(
+            refresh_reason(
+                "not-a-jwt",
+                1_000,
+                FALLBACK_REFRESH_INTERVAL - std::time::Duration::from_secs(1)
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn expiring_tokens_bypass_the_fallback_interval() {
+        assert_eq!(
+            refresh_reason(
+                "header.eyJleHAiOjEwMDB9.signature",
+                1_000,
+                std::time::Duration::ZERO,
+            ),
+            Some(RefreshReason::ExpiringToken)
+        );
+        assert_eq!(
+            refresh_reason(
+                "header.eyJleHAiOjIwMDB9.signature",
+                1_000,
+                FALLBACK_REFRESH_INTERVAL,
+            ),
+            None
+        );
+    }
+}

@@ -58,21 +58,31 @@ fn start_week_swipe(
 }
 
 fn spawn_week_slide(set_drag: day::reactive::Setter<f64>, dur_ms: u32, new_idx: i32, my_gen: u64) {
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(dur_ms as u64));
-        day::reactive::on_main(move || {
-            if SWIPE_GEN.load(Ordering::Relaxed) != my_gen {
-                return;
-            }
-            day::reactive::batch(|| {
-                if let Some(state) = AppState::get_main() {
-                    crate::pages::diary::data::load_week(state, new_idx);
+    let recovery_drag = set_drag;
+    crate::app::data::worker::spawn_guarded(
+        "week-slide",
+        move || {
+            std::thread::sleep(std::time::Duration::from_millis(dur_ms as u64));
+            day::reactive::on_main(move || {
+                if SWIPE_GEN.load(Ordering::Relaxed) != my_gen {
+                    return;
                 }
-                set_drag.set(0.0);
+                day::reactive::batch(|| {
+                    if let Some(state) = AppState::get_main() {
+                        crate::pages::diary::data::load_week(state, new_idx);
+                    }
+                    set_drag.set(0.0);
+                });
+                SWIPE_PENDING.store(-1, Ordering::Relaxed);
             });
-            SWIPE_PENDING.store(-1, Ordering::Relaxed);
-        });
-    });
+        },
+        move || {
+            if SWIPE_GEN.load(Ordering::Relaxed) == my_gen {
+                recovery_drag.set(0.0);
+                SWIPE_PENDING.store(-1, Ordering::Relaxed);
+            }
+        },
+    );
 }
 
 pub(in crate::pages::diary) fn pager_drag(
@@ -160,10 +170,11 @@ pub(in crate::pages::diary) fn summary_drag(
                 if horiz == Some(true) {
                     let q = state.current_quarter.get();
                     let mut x = dx;
-                    if q <= 0 && x > 0.0 {
+                    // Damp the rubber band on the first and last periods.
+                    if q == crate::app::state::FIRST_QUARTER && x > 0.0 {
                         x *= SWIPE_EDGE_DAMP;
                     }
-                    if q >= 4 && x < 0.0 {
+                    if q >= crate::app::state::YEAR_QUARTER && x < 0.0 {
                         x *= SWIPE_EDGE_DAMP;
                     }
                     drag_x.set(x);
@@ -175,27 +186,36 @@ pub(in crate::pages::diary) fn summary_drag(
                 let q = state.current_quarter.get();
                 let actual_dx = drag_x.get();
                 if was_horiz && actual_dx.abs() >= SWIPE_THRESHOLD {
-                    if actual_dx < 0.0 && q + 1 <= 4 {
+                    if actual_dx < 0.0 && q < crate::app::state::YEAR_QUARTER {
                         haptics::tick();
                         with_animation(AnimSpec::ease_out(220), move || {
                             drag_x.set(-w);
                         });
                         let set_drag = drag_x.setter();
                         let my_gen = SWIPE_GEN.fetch_add(1, Ordering::AcqRel) + 1;
-                        std::thread::spawn(move || {
-                            std::thread::sleep(std::time::Duration::from_millis(220));
-                            day::reactive::on_main(move || {
-                                if SWIPE_GEN.load(Ordering::Acquire) != my_gen {
-                                    return;
-                                }
-                                day::reactive::batch(|| {
-                                    if let Some(state) = AppState::get_main() {
-                                        select_quarter(state, q + 1);
+                        let recovery_drag = set_drag;
+                        crate::app::data::worker::spawn_guarded(
+                            "quarter-slide",
+                            move || {
+                                std::thread::sleep(std::time::Duration::from_millis(220));
+                                day::reactive::on_main(move || {
+                                    if SWIPE_GEN.load(Ordering::Acquire) != my_gen {
+                                        return;
                                     }
-                                    set_drag.set(0.0);
+                                    day::reactive::batch(|| {
+                                        if let Some(state) = AppState::get_main() {
+                                            select_quarter(state, q + 1);
+                                        }
+                                        set_drag.set(0.0);
+                                    });
                                 });
-                            });
-                        });
+                            },
+                            move || {
+                                if SWIPE_GEN.load(Ordering::Acquire) == my_gen {
+                                    recovery_drag.set(0.0);
+                                }
+                            },
+                        );
                         return;
                     }
                     if actual_dx > 0.0 && q > 0 {
@@ -205,20 +225,29 @@ pub(in crate::pages::diary) fn summary_drag(
                         });
                         let set_drag = drag_x.setter();
                         let my_gen = SWIPE_GEN.fetch_add(1, Ordering::AcqRel) + 1;
-                        std::thread::spawn(move || {
-                            std::thread::sleep(std::time::Duration::from_millis(220));
-                            day::reactive::on_main(move || {
-                                if SWIPE_GEN.load(Ordering::Acquire) != my_gen {
-                                    return;
-                                }
-                                day::reactive::batch(|| {
-                                    if let Some(state) = AppState::get_main() {
-                                        select_quarter(state, q - 1);
+                        let recovery_drag = set_drag;
+                        crate::app::data::worker::spawn_guarded(
+                            "diary-quarter-slide",
+                            move || {
+                                std::thread::sleep(std::time::Duration::from_millis(220));
+                                day::reactive::on_main(move || {
+                                    if SWIPE_GEN.load(Ordering::Acquire) != my_gen {
+                                        return;
                                     }
-                                    set_drag.set(0.0);
+                                    day::reactive::batch(|| {
+                                        if let Some(state) = AppState::get_main() {
+                                            select_quarter(state, q - 1);
+                                        }
+                                        set_drag.set(0.0);
+                                    });
                                 });
-                            });
-                        });
+                            },
+                            move || {
+                                if SWIPE_GEN.load(Ordering::Acquire) == my_gen {
+                                    recovery_drag.set(0.0);
+                                }
+                            },
+                        );
                         return;
                     }
                 }

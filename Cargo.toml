@@ -9,15 +9,42 @@ build = "build.rs"
 # `mock` keeps bare cargo and rust-analyzer compiling; `day build` overrides it with
 # `--no-default-features --features <backend>` (https://daybrite.dev/docs/project-structure).
 default = ["mock"]
-appkit = ["day/appkit", "day-piece-lottie/appkit", "day-piece-swiftui/appkit", "day-piece-webview/appkit", "tls-rustls"]
+appkit = [
+    "day/appkit",
+    "day-piece-lottie/appkit",
+    "day-piece-swiftui/appkit",
+    "day-piece-webview/appkit",
+    "tls-rustls",
+]
 gtk = ["day/gtk", "day-piece-lottie/gtk", "day-piece-webview/gtk", "tls-rustls"]
 qt = ["day/qt", "day-piece-lottie/qt", "day-piece-webview/qt", "tls-rustls"]
-uikit = ["day/uikit", "day-piece-lottie/uikit", "day-piece-swiftui/uikit", "tls-native", "dep:day-uikit", "dep:block2", "dep:objc2", "dep:objc2-foundation", "dep:objc2-core-foundation", "dep:objc2-core-graphics", "dep:objc2-quartz-core", "dep:dispatch2", "dep:objc2-ui-kit", "dep:objc2-local-authentication"]
+uikit = [
+    "day/uikit",
+    "day-piece-lottie/uikit",
+    "day-piece-swiftui/uikit",
+    "tls-native",
+    "dep:day-uikit",
+    "dep:block2",
+    "dep:objc2",
+    "dep:objc2-foundation",
+    "dep:objc2-core-foundation",
+    "dep:objc2-core-graphics",
+    "dep:objc2-quartz-core",
+    "dep:dispatch2",
+    "dep:objc2-ui-kit",
+    "dep:objc2-local-authentication",
+]
 mdc = ["material"]
 material = ["day/material", "day-piece-lottie/material", "tls-rustls"]
 xaml = ["day/xaml", "day-piece-lottie/xaml", "day-piece-webview/xaml", "tls-rustls"]
 arkui = ["day/arkui", "day-piece-lottie/arkui", "day-piece-webview/arkui", "tls-rustls"]
-dom = ["day/dom", "day-piece-lottie/dom", "day-piece-webview/dom", "tls-rustls", "web-entropy"]
+dom = [
+    "day/dom",
+    "day-piece-lottie/dom",
+    "day-piece-webview/dom",
+    "tls-rustls",
+    "web-entropy",
+]
 mock = ["day/mock", "tls-rustls"]
 tls-rustls = ["reqwest/rustls-tls", "openschool-api/tls-rustls"]
 tls-native = ["reqwest/native-tls", "openschool-api/tls-native"]
@@ -52,6 +79,7 @@ urlencoding = "2"
 base64 = "0.22"
 sha2 = "0.10"
 rand = "0.8"
+aes-gcm = "0.10"
 log = "0.4"
 toml = "0.8"
 regex = "1"

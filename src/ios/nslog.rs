@@ -1,4 +1,3 @@
-
 use std::sync::Mutex;
 
 static LOG_BUFFER: Mutex<Vec<String>> = Mutex::new(Vec::new());

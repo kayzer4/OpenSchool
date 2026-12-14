@@ -1,6 +1,5 @@
 use crate::app::AppState;
 use crate::components::blur::ApplyGlassBlur;
-use crate::app::preferences::colors;
 use crate::ios::layout_diag::{PosLogExt, debug_log_button, debug_log_overlay};
 use crate::res;
 use day::prelude::*;
@@ -41,9 +40,6 @@ pub fn render() -> impl Piece {
         }
     })
 }
-
-#[path = "profile.rs"]
-mod profile;
 
 #[path = "controls.rs"]
 mod controls;

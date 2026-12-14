@@ -7,4 +7,5 @@ pub mod error_handler;
 pub mod header;
 pub mod modal;
 pub mod notice;
+pub mod refresh;
 pub mod spinner;

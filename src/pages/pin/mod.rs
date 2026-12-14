@@ -1,4 +1,4 @@
 pub mod biometric;
-pub mod security;
 mod page;
+pub mod security;
 pub use page::*;

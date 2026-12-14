@@ -15,10 +15,17 @@ pub fn install_lifecycle_observers() {
             #[unsafe(method(didEnterBackground:))]
             fn did_enter_background(&self, _notification: &NSNotification) {
                 security::save_last_background();
+                if let Some(state) = crate::app::AppState::get_main()
+                    && state.pin_lock_active.get()
+                    && !state.is_authenticated.get()
+                {
+                    crate::pages::pin::cancel_pending_unlock();
+                }
             }
             #[unsafe(method(willEnterForeground:))]
             fn will_enter_foreground(&self, _notification: &NSNotification) {
                 let Some(state) = crate::app::AppState::get_main() else { return };
+                state.schedule_day.set(crate::app::format::today_dow());
                 if !state.is_authenticated.get() || !security::should_auto_lock() { return; }
                 let pin = security::is_enabled();
                 let biometric = biometric::is_enabled()
@@ -65,4 +72,3 @@ pub fn install_lifecycle_observers() {
         *slot.borrow_mut() = Some(observer);
     });
 }
-

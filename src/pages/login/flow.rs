@@ -97,9 +97,6 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
     crate::components::notice::bind_error(state, error_local, error_notice);
 
     let root = intro_view({
-        let path = path;
-        let error_local = error_local;
-        let state = state;
         move || {
             crate::app::preferences::haptics::tick();
             error_local.set(String::new());
@@ -110,10 +107,6 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
     });
 
     let proceed_username = {
-        let username = username;
-        let error_local = error_local;
-        let state = state;
-        let path = path;
         move || {
             if state.loading.get() {
                 return;
@@ -122,7 +115,7 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
             crate::ios::autofill::ios::sync_values();
             let u = username.get_untracked();
             if u.trim().is_empty() {
-                error_local.set("Введите логин".into());
+                error_local.set(super::errors::EMPTY_LOGIN_CODE.into());
             } else {
                 error_local.set(String::new());
                 state.error_msg.set(String::new());
@@ -134,11 +127,6 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
     };
 
     let do_login = {
-        let username = username;
-        let password = password;
-        let remember = remember;
-        let error_local = error_local;
-        let state = state;
         move || {
             if state.loading.get() {
                 return;
@@ -149,7 +137,7 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
             let p = password.get_untracked();
             let r = remember.get_untracked();
             if p.trim().is_empty() {
-                error_local.set("Введите пароль".into());
+                error_local.set(super::errors::EMPTY_PASSWORD_CODE.into());
                 return;
             }
             error_local.set(String::new());
@@ -159,8 +147,8 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
         }
     };
 
-    let proceed_username_sub = proceed_username.clone();
-    let do_login_sub = do_login.clone();
+    let proceed_username_sub = proceed_username;
+    let do_login_sub = do_login;
 
     let stack = crate::components::header::page("OpenSchool", path, root)
         .destination(move |route: &AuthRoute| match route {
@@ -170,17 +158,12 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
                 remember,
                 username_focused,
                 state,
-                proceed_username_sub.clone(),
+                proceed_username_sub,
             )
             .any(),
-            AuthRoute::Password => password_step_view(
-                username,
-                password,
-                password_focused,
-                state,
-                do_login_sub.clone(),
-            )
-            .any(),
+            AuthRoute::Password => {
+                password_step_view(username, password, password_focused, state, do_login_sub).any()
+            }
         })
         .id(day::id!(auth_stack))
         .grow(Dimension::Both)
@@ -199,11 +182,11 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
                 username_focused.set(false);
                 password_focused.set(false);
                 crate::ios::keyboard::dismiss();
-            } else if old.is_some_and(|old| old.len() > p.len()) {
-                if p.last() == Some(&AuthRoute::Login) {
-                    password_focused.set(false);
-                    focus_auth_route(AuthRoute::Login);
-                }
+            } else if old.is_some_and(|old| old.len() > p.len())
+                && p.last() == Some(&AuthRoute::Login)
+            {
+                password_focused.set(false);
+                focus_auth_route(AuthRoute::Login);
             }
         },
     );

@@ -1,49 +1,29 @@
-use serde::{Deserialize, Deserializer, Serialize};
-
-fn null_string<'de, D>(deserializer: D) -> Result<String, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
-    match opt {
-        Some(serde_json::Value::String(s)) => Ok(s),
-        Some(serde_json::Value::Number(n)) => Ok(n.to_string()),
-        _ => Ok(String::new()),
-    }
-}
-
-fn flexible_bool<'de, D>(deserializer: D) -> Result<bool, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let opt = Option::<serde_json::Value>::deserialize(deserializer)?;
-    match opt {
-        Some(serde_json::Value::Bool(b)) => Ok(b),
-        Some(serde_json::Value::Number(n)) => Ok(n.as_i64().map_or(false, |v| v != 0)),
-        Some(serde_json::Value::String(s)) => Ok(s == "1" || s.eq_ignore_ascii_case("true")),
-        Some(serde_json::Value::Array(arr)) => Ok(!arr.is_empty()),
-        Some(serde_json::Value::Object(map)) => Ok(!map.is_empty()),
-        _ => Ok(false),
-    }
-}
-
+use super::serde_helpers::{
+    flexible_bool, flexible_u32, flexible_u64, null_string, optional_null_string,
+};
+use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LessonMark {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "optional_null_string")]
     pub mark: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "optional_null_string")]
     pub kind: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "optional_null_string")]
     pub comment: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "optional_null_string")]
     pub author: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "optional_null_string")]
     pub uuid: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LessonSlot {
-    #[serde(default, deserialize_with = "null_string", alias = "uuid", alias = "id")]
+    #[serde(
+        default,
+        deserialize_with = "null_string",
+        alias = "uuid",
+        alias = "id"
+    )]
     pub lesson_uuid: String,
     #[serde(default, deserialize_with = "null_string")]
     pub lesson_template_id: String,
@@ -56,7 +36,7 @@ pub struct LessonSlot {
     #[serde(rename = "type")]
     #[serde(default)]
     pub lesson_type: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "flexible_u32")]
     pub number: u32,
     #[serde(default)]
     pub topic: Option<String>,
@@ -129,7 +109,44 @@ impl LessonSlot {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DaySchedule {
+    #[serde(deserialize_with = "flexible_u32")]
     pub day_of_week: u32,
+    #[serde(deserialize_with = "flexible_u64")]
     pub date: u64,
     pub slots: Vec<LessonSlot>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DaySchedule, LessonMark};
+
+    #[test]
+    fn lesson_marks_accept_string_and_numeric_values() {
+        let numeric: LessonMark =
+            serde_json::from_str(r#"{"mark": 9, "uuid": 123}"#).expect("numeric mark");
+        let text: LessonMark = serde_json::from_str(r#"{"mark": "8/10"}"#).expect("text mark");
+        let absent: LessonMark = serde_json::from_str(r#"{"mark": null}"#).expect("null mark");
+
+        assert_eq!(numeric.mark.as_deref(), Some("9"));
+        assert_eq!(numeric.uuid.as_deref(), Some("123"));
+        assert_eq!(text.mark.as_deref(), Some("8/10"));
+        assert_eq!(absent.mark, None);
+    }
+
+    #[test]
+    fn schedule_accepts_numeric_fields_as_strings() {
+        let schedule: DaySchedule = serde_json::from_str(
+            r#"{"day_of_week":"1","date":"1735689600000","slots":[{"number":"3"}]}"#,
+        )
+        .expect("schedule with string numbers");
+
+        assert_eq!(schedule.day_of_week, 1);
+        assert_eq!(schedule.date, 1_735_689_600_000);
+        assert_eq!(schedule.slots[0].number, 3);
+
+        assert!(
+            serde_json::from_str::<DaySchedule>(r#"{"day_of_week":"Monday","date":0,"slots":[]}"#)
+                .is_err()
+        );
+    }
 }
