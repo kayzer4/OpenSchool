@@ -74,7 +74,12 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     });
     deliver();
     let state = AppState::get_main().unwrap();
-    secure::save("auth.account_id", "test-parent");
+    // macOS preferences are not isolated by XDG_CONFIG_HOME.  Use process
+    // unique identities so a previous CI run cannot satisfy this test's cache.
+    let cache_tag = format!("session-regression-{}", std::process::id());
+    let parent_account = format!("{cache_tag}-parent");
+    let other_account = format!("{cache_tag}-other");
+    secure::save("auth.account_id", &parent_account);
     let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
     day::prefs::remove("cache.v2.legacy_notes_migrated");
     day::prefs::set("cache.lesson_notes_map", r#"{"lesson-a":"legacy note"}"#);
@@ -115,7 +120,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     assert!(state.lesson_notes.get().is_empty());
     let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
     assert_eq!(cache::load("user_full_name").as_deref(), Some("Alice"));
-    secure::save("auth.account_id", "another-account");
+    secure::save("auth.account_id", &other_account);
     assert!(cache::load("user_full_name").is_none());
 
     state.error_msg.set("Connection failed".into());
@@ -134,7 +139,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
         "Queued message",
     ));
 
-    secure::save("auth.account_id", "test-parent");
+    secure::save("auth.account_id", &parent_account);
     let old = session::ticket();
     old.publish(|state| {
         state.full_name.set("late after logout".into());
@@ -164,7 +169,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
         (String::new(), String::new(), String::new())
     );
     let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
-    secure::save("auth.account_id", "test-parent");
+    secure::save("auth.account_id", &parent_account);
     assert!(cache::load("user_full_name").is_none());
     auth::logout_keys();
 }
