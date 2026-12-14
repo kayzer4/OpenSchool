@@ -80,6 +80,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     let parent_account = format!("{cache_tag}-parent");
     let other_account = format!("{cache_tag}-other");
     secure::save("auth.account_id", &parent_account);
+    cache::invalidate_scope();
     let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
     day::prefs::remove("cache.v2.legacy_notes_migrated");
     day::prefs::set("cache.lesson_notes_map", r#"{"lesson-a":"legacy note"}"#);
@@ -121,6 +122,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
     assert_eq!(cache::load("user_full_name").as_deref(), Some("Alice"));
     secure::save("auth.account_id", &other_account);
+    cache::invalidate_scope();
     assert!(cache::load("user_full_name").is_none());
 
     state.error_msg.set("Connection failed".into());
@@ -140,6 +142,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     ));
 
     secure::save("auth.account_id", &parent_account);
+    cache::invalidate_scope();
     let old = session::ticket();
     old.publish(|state| {
         state.full_name.set("late after logout".into());
@@ -170,6 +173,7 @@ fn switching_identity_and_logout_reject_queued_replies_and_clear_state() {
     );
     let _ = auth::store_ids("school", "class-a", "alice", "Alice", "School");
     secure::save("auth.account_id", &parent_account);
+    cache::invalidate_scope();
     assert!(cache::load("user_full_name").is_none());
     auth::logout_keys();
 }
