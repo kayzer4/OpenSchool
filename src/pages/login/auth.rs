@@ -1,5 +1,5 @@
-use crate::app::data::session as app_session;
 use crate::app::AppState;
+use crate::app::data::session as app_session;
 use crate::ios::nslog;
 use openschool_api::auth::{Auth, ParentLoginResult, Token};
 
@@ -22,8 +22,11 @@ pub(super) fn password_validation_message(
     }
 }
 
-fn finish_login(state: AppState, token: Token, username: &str, remember: bool) {
-    if persist_tokens(&token).is_err() || !ensure_account_id() {
+fn finish_login(state: AppState, token: Token, username: &str, password: &str, remember: bool) {
+    if persist_tokens(&token).is_err()
+        || !ensure_account_id()
+        || remember_user(state, username, password, remember).is_err()
+    {
         logout_keys();
         state.loading.set(false);
         state
@@ -31,7 +34,6 @@ fn finish_login(state: AppState, token: Token, username: &str, remember: bool) {
             .set("api.config: secure storage unavailable".into());
         return;
     }
-    remember_user(state, username, remember);
     state.setup_new_password_active.set(false);
     state.setup_temp_password_data.set(None);
     state.loading.set(false);
@@ -72,7 +74,7 @@ pub fn login(state: AppState, username: &str, password: &str, remember: bool) {
             };
             ticket.publish(move |state| match result {
                 Ok(ParentLoginResult::Success(token)) => {
-                    finish_login(state, token, &username, remember)
+                    finish_login(state, token, &username, &password, remember)
                 }
                 Ok(ParentLoginResult::RequiresNewPassword {
                     token,
@@ -87,7 +89,14 @@ pub fn login(state: AppState, username: &str, password: &str, remember: bool) {
                         state.loading.set(false);
                         return;
                     }
-                    remember_user(state, &username, remember);
+                    if remember_user(state, &username, &password, remember).is_err() {
+                        logout_keys();
+                        state
+                            .error_msg
+                            .set("api.config: secure storage unavailable".into());
+                        state.loading.set(false);
+                        return;
+                    }
                     state.setup_temp_password_data.set(Some((
                         parent_uuid,
                         temp_password.unwrap_or(password),
@@ -161,7 +170,7 @@ pub fn complete_parent_new_password(
                 Ok(()) => {
                     let result = Auth::new().login_parent_blocking(&username, &new);
                     ticket.publish(move |state| match result {
-                        Ok(token) => finish_login(state, token, &username, remember),
+                        Ok(token) => finish_login(state, token, &username, &new, remember),
                         Err(e) => {
                             logout(state);
                             nslog::nslog(&format!(
@@ -270,6 +279,7 @@ mod tests {
                 refresh_token: "test-refresh".into(),
             },
             "test-account",
+            "test-password",
             false,
         );
 

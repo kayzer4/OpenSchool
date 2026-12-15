@@ -49,15 +49,28 @@ pub fn ensure_account_id() -> bool {
     secure::load(ACCOUNT_KEY).is_some()
 }
 
-pub(super) fn remember_user(state: AppState, username: &str, remember: bool) {
+/// Persists the credentials needed to restore a session only when the user
+/// explicitly opts into it.  `secure` is backed by the platform keychain; do
+/// not move either value to `day::prefs`.
+pub(super) fn remember_user(
+    state: AppState,
+    username: &str,
+    password: &str,
+    remember: bool,
+) -> Result<(), String> {
     if remember {
-        secure::save(USERNAME_KEY, username);
+        secure::save_many_verified(&[
+            (USERNAME_KEY, username),
+            (PASSWORD_KEY, password),
+            (REMEMBER_KEY, "true"),
+        ])?;
     } else {
         secure::delete(USERNAME_KEY);
+        secure::delete(PASSWORD_KEY);
+        secure::save(REMEMBER_KEY, "false");
     }
-    secure::save(REMEMBER_KEY, if remember { "true" } else { "false" });
-    secure::delete(PASSWORD_KEY);
     state.remember_me.set(remember);
+    Ok(())
 }
 
 pub fn logout_keys() {
@@ -108,13 +121,29 @@ pub fn try_refresh_token() -> Option<String> {
     let _refresh = REFRESH_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let (old_refresh, account) = {
+    let (old_refresh, account, remembered_login) = {
         let _store = TOKEN_STORE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        (secure::load(REFRESH_KEY)?, secure::load(ACCOUNT_KEY))
+        let old_refresh = secure::load(REFRESH_KEY)?;
+        let remembered_login = (secure::load(REMEMBER_KEY).as_deref() == Some("true"))
+            .then(|| Some((secure::load(USERNAME_KEY)?, secure::load(PASSWORD_KEY)?)))
+            .flatten();
+        (old_refresh, secure::load(ACCOUNT_KEY), remembered_login)
     };
-    let result = openschool_api::auth::refresh_access_token(&old_refresh);
+    let result = match openschool_api::auth::refresh_access_token(&old_refresh) {
+        Ok((access, refresh)) => Ok((access, refresh)),
+        Err(error) if error.is_unauthorized() => match remembered_login {
+            Some((username, password)) => {
+                nslog::nslog("[Auth] refresh token rejected; restoring remembered session");
+                openschool_api::auth::Auth::new()
+                    .login_auto_blocking(&username, &password)
+                    .map(|token| (token.access_token, token.refresh_token))
+            }
+            None => Err(error),
+        },
+        Err(error) => Err(error),
+    };
     match result {
         Ok((access, refresh)) => {
             let _store = TOKEN_STORE
@@ -143,7 +172,9 @@ pub fn get_token() -> Option<String> {
 }
 
 pub fn has_stored_credentials() -> bool {
-    secure::load(USERNAME_KEY).is_some() && secure::load(REFRESH_KEY).is_some()
+    secure::load(REMEMBER_KEY).as_deref() == Some("true")
+        && secure::load(USERNAME_KEY).is_some()
+        && secure::load(PASSWORD_KEY).is_some()
 }
 
 pub fn get_stored_ids() -> (String, String, String) {
