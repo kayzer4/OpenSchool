@@ -95,36 +95,27 @@ pub(super) fn final_mark_text(mark: Option<String>) -> String {
     }
 }
 
-/// The overall quarter result is based on marks already assigned by the
-/// teacher, not on every individual lesson mark.  This is the number a parent
-/// expects to see beneath the subject list.
-pub(super) fn rounded_quarter_final_average(state: AppState, q: usize) -> Option<i32> {
+/// Average of the teacher-assigned quarter results without rounding. The
+/// summary footer is a presentation of this value, so it must not discard the
+/// fractional part before formatting it for the user.
+pub(super) fn quarter_final_average(state: AppState, q: usize) -> Option<f64> {
     if q > 3 {
         return None;
     }
     let period = quarter_period(q);
     state.final_marks.with(|marks| {
-        rounded_grade_average(
-            marks
-                .values()
-                .filter_map(|periods| periods.get(period))
-                .filter_map(|mark| mark.parse::<f64>().ok()),
-        )
+        let values: Vec<f64> = marks
+            .values()
+            .filter_map(|periods| periods.get(period))
+            .filter_map(|mark| mark.parse::<f64>().ok())
+            .collect();
+        (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
     })
-}
-
-fn rounded_grade_average(grades: impl IntoIterator<Item = f64>) -> Option<i32> {
-    let (sum, count) = grades
-        .into_iter()
-        .fold((0.0, 0usize), |(sum, count), grade| {
-            (sum + grade, count + 1)
-        });
-    (count > 0).then(|| (sum / count as f64).round() as i32)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{add_subject_name, average_marks, rounded_grade_average};
+    use super::{add_subject_name, average_marks};
     use std::collections::BTreeSet;
 
     #[test]
@@ -143,12 +134,5 @@ mod tests {
     fn average_marks_ignores_empty_subjects() {
         assert_eq!(average_marks(&[]), None);
         assert_eq!(average_marks(&[7.0, 8.0, 9.0]), Some(8.0));
-    }
-
-    #[test]
-    fn quarter_average_uses_only_assigned_grades_and_rounds_to_a_whole_mark() {
-        assert_eq!(rounded_grade_average([6.0, 7.0, 8.0]), Some(7));
-        assert_eq!(rounded_grade_average([7.0, 8.0]), Some(8));
-        assert_eq!(rounded_grade_average(std::iter::empty()), None);
     }
 }

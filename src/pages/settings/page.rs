@@ -7,70 +7,88 @@ use day::prelude::*;
 
 use super::security;
 
-pub fn render() -> impl Piece {
-    let state = AppState::ambient();
-    let pin_enabled = security::pin_enabled(state);
+/// Installs the Day Showcase-style settings declaration once. The package
+/// supplies the native grouped root list, navigation and platform row chrome;
+/// app-owned pages remain custom so secure PIN/biometric state keeps its
+/// existing behavior.
+pub fn install_preferences() {
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(|| {
+        use day_piece_settings::{Group, Preferences, Presentation};
 
-    scroll(
-        // One form owns the whole page, matching the Showcase/iOS inset-grouped
-        // rhythm: attached rows inside every group and only the system gap
-        // between distinct groups.  Separate nested forms created a card and
-        // a second painted background around almost every individual setting.
-        form((
-            when(
-                move || state.is_authenticated.get(),
-                move || profile_section(state).any(),
-            ),
-            system_settings().any(),
-            appearance_section(state).any(),
-            haptics_section(state).any(),
-            security::pin_section(state, pin_enabled).any(),
-            security::biometric_section(state, pin_enabled).any(),
-            dev_settings(state).any(),
-            when(
-                move || state.is_authenticated.get(),
-                move || logout_section(state).any(),
-            ),
-            spacer().frame(0.0, 16.0).any(),
-        ))
-        .padding(Insets {
-            top: 10.0,
-            leading: 0.0,
-            bottom: 16.0,
-            trailing: 0.0,
-        })
-        .grow(Dimension::Both),
-    )
-    .grow(Dimension::Both)
+        Preferences::new()
+            .presentation(Presentation::Navigation)
+            .title(res::str::settings_title().format())
+            .group(
+                Group::new("general", res::str::settings_general().format())
+                    .icon(res::vectors::globe)
+                    .custom(|| {
+                        AppState::get_main()
+                            .map_or_else(|| column(()).any(), |_| system_settings().any())
+                    }),
+            )
+            .group(
+                Group::new("appearance", res::str::settings_appearance().format())
+                    .icon(res::vectors::sun)
+                    .custom(|| {
+                        AppState::get_main().map_or_else(
+                            || column(()).any(),
+                            |state| appearance_section(state).any(),
+                        )
+                    }),
+            )
+            .group(
+                Group::new("interaction", res::str::settings_feedback().format())
+                    .icon(day::prelude::Symbol::Circle)
+                    .custom(|| {
+                        AppState::get_main()
+                            .map_or_else(|| column(()).any(), |state| haptics_section(state).any())
+                    }),
+            )
+            .group(
+                Group::new("security", res::str::settings_pin_login().format())
+                    .icon(res::vectors::lock)
+                    .custom(|| {
+                        AppState::get_main().map_or_else(
+                            || column(()).any(),
+                            |state| {
+                                let pin_enabled = security::pin_enabled(state);
+                                column((
+                                    security::pin_section(state, pin_enabled),
+                                    security::biometric_section(state, pin_enabled),
+                                ))
+                                .spacing(16.0)
+                                .any()
+                            },
+                        )
+                    }),
+            )
+            .group(
+                Group::new("account", res::str::settings_logout().format())
+                    .icon(day::prelude::Symbol::Forward)
+                    .custom(|| {
+                        AppState::get_main()
+                            .map_or_else(|| column(()).any(), |state| logout_section(state).any())
+                    }),
+            )
+            .group(
+                Group::new("developer", res::str::settings_dev_tools().format())
+                    .icon(day::prelude::Symbol::Settings)
+                    .available(|| cfg!(debug_assertions))
+                    .custom(|| {
+                        AppState::get_main()
+                            .map_or_else(|| column(()).any(), |state| dev_settings(state).any())
+                    }),
+            )
+            .install();
+    });
 }
 
-fn profile_section(state: AppState) -> impl Piece {
-    section((
-        label(move || state.full_name.get())
-            .font(Font::Title3)
-            .align(TextAlign::Center),
-        label(move || state.school_name.get())
-            .font(Font::Body)
-            .secondary()
-            .align(TextAlign::Center),
-        when(
-            move || !state.class_label.get().is_empty(),
-            move || {
-                label(move || {
-                    format!(
-                        "{}: {}",
-                        res::str::settings_class().format(),
-                        state.class_label.get()
-                    )
-                })
-                .font(Font::Body)
-                .secondary()
-                .align(TextAlign::Center)
-            },
-        ),
-        crate::components::child_context::child_switcher(state),
-    ))
+pub fn render() -> AnyPiece {
+    install_preferences();
+    day_piece_settings::page()
 }
+
 fn appearance_section(state: AppState) -> impl Piece {
     let accent = Signal::new(state.accent_color.get());
     day::reactive::watch(
@@ -214,10 +232,6 @@ fn system_settings() -> impl Piece {
 fn logout_section(state: AppState) -> impl Piece {
     section((button(res::str::settings_logout())
         .action(move || crate::pages::login::auth::logout(state)),))
-}
-
-pub fn settings_body() -> impl Piece {
-    system_settings()
 }
 
 #[cfg(debug_assertions)]

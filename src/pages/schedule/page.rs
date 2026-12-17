@@ -133,16 +133,10 @@ fn day_title(state: AppState) -> String {
                 .count()
         })
         .unwrap_or(0);
-    let name = schedule_weekday_name(dow);
     if count == 0 {
-        name.to_string()
+        res::str::schedule_no_lessons().format()
     } else {
-        format!(
-            "{}  ·  {} {}",
-            name,
-            count,
-            res::str::schedule_lesson_count().format()
-        )
+        format!("{} {}", count, res::str::schedule_lesson_count().format())
     }
 }
 
@@ -160,6 +154,27 @@ fn schedule_weekday_name(dow: u32) -> String {
 
 fn day_header(state: AppState, page_width: Signal<f64>, drag_x: Signal<f64>) -> impl Piece {
     column((
+        row((
+            column((
+                label(move || schedule_weekday_name(state.schedule_day.get())),
+                label(move || day_title(state))
+                    .font(Font::Caption)
+                    .secondary(),
+            ))
+            .spacing(2.0),
+            spacer().grow(Dimension::Width),
+            label("⌄")
+                .font(Font::Title2)
+                .secondary()
+                .align(TextAlign::Center),
+        ))
+        .align(VAlign::Center)
+        .padding(Insets {
+            top: 16.0,
+            leading: 20.0,
+            bottom: 12.0,
+            trailing: 20.0,
+        }),
         row((
             day_pill(
                 state,
@@ -203,24 +218,21 @@ fn day_header(state: AppState, page_width: Signal<f64>, drag_x: Signal<f64>) -> 
                 6,
                 res::str::schedule_sat().format(),
             ),
+            day_pill(
+                state,
+                page_width,
+                drag_x,
+                7,
+                res::str::schedule_sun().format(),
+            ),
         ))
-        .spacing(6.0)
+        .spacing(5.0)
         .padding(Insets {
             top: 0.0,
             leading: 16.0,
             bottom: 8.0,
             trailing: 16.0,
         }),
-        label(move || day_title(state))
-            .font(Font::Headline)
-            .bold()
-            .align(TextAlign::Center)
-            .padding(Insets {
-                top: 0.0,
-                leading: 16.0,
-                bottom: 12.0,
-                trailing: 16.0,
-            }),
     ))
     .spacing(0.0)
 }

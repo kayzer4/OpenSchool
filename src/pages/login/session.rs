@@ -121,7 +121,7 @@ pub fn try_refresh_token() -> Option<String> {
     let _refresh = REFRESH_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let (old_refresh, account, remembered_login) = {
+    let (old_refresh, account, remembered_login, access_expired) = {
         let _store = TOKEN_STORE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -129,7 +129,9 @@ pub fn try_refresh_token() -> Option<String> {
         let remembering = secure::load(REMEMBER_KEY).as_deref() == Some("true");
         let remembered_login = if remembering {
             match (secure::load(USERNAME_KEY), secure::load(PASSWORD_KEY)) {
-                (Some(username), Some(password)) if !username.is_empty() && !password.is_empty() => {
+                (Some(username), Some(password))
+                    if !username.is_empty() && !password.is_empty() =>
+                {
                     Some((username, password))
                 }
                 _ => {
@@ -143,14 +145,30 @@ pub fn try_refresh_token() -> Option<String> {
             nslog::nslog("[Auth] session recovery unavailable: remember login is disabled");
             None
         };
-        (old_refresh, secure::load(ACCOUNT_KEY), remembered_login)
+        let access_expired = secure::load(TOKEN_KEY)
+            .as_deref()
+            .and_then(openschool_api::auth::extract_token_exp)
+            .is_some_and(|expiry| {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_secs())
+                    .unwrap_or(0);
+                expiry <= now.saturating_add(TOKEN_REFRESH_LEEWAY)
+            });
+        (
+            old_refresh,
+            secure::load(ACCOUNT_KEY),
+            remembered_login,
+            access_expired,
+        )
     };
     let mut recovery_attempted = false;
-    let result = match openschool_api::auth::refresh_access_token(&old_refresh) {
-        Ok((access, refresh)) => Ok((access, refresh)),
-        Err(error) if error.is_unauthorized() => match remembered_login {
+    let result = if access_expired {
+        match remembered_login {
             Some((username, password)) => {
-                nslog::nslog("[Auth] refresh token rejected; starting full remembered sign-in");
+                nslog::nslog(
+                    "[Auth] access token expired; starting full remembered sign-in before refresh",
+                );
                 recovery_attempted = true;
                 openschool_api::auth::Auth::new()
                     .login_auto_blocking(&username, &password)
@@ -159,9 +177,27 @@ pub fn try_refresh_token() -> Option<String> {
                         (token.access_token, token.refresh_token)
                     })
             }
-            None => Err(error),
-        },
-        Err(error) => Err(error),
+            None => openschool_api::auth::refresh_access_token(&old_refresh)
+                .map(|(access, refresh)| (access, refresh)),
+        }
+    } else {
+        match openschool_api::auth::refresh_access_token(&old_refresh) {
+            Ok((access, refresh)) => Ok((access, refresh)),
+            Err(error) if error.is_unauthorized() => match remembered_login {
+                Some((username, password)) => {
+                    nslog::nslog("[Auth] refresh token rejected; starting full remembered sign-in");
+                    recovery_attempted = true;
+                    openschool_api::auth::Auth::new()
+                        .login_auto_blocking(&username, &password)
+                        .map(|token| {
+                            nslog::nslog("[Auth] remembered sign-in succeeded");
+                            (token.access_token, token.refresh_token)
+                        })
+                }
+                None => Err(error),
+            },
+            Err(error) => Err(error),
+        }
     };
     match result {
         Ok((access, refresh)) => {

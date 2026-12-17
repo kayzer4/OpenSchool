@@ -167,19 +167,19 @@ fn quarter_summary_footer(state: AppState, offset: i32) -> impl Piece {
         }),
         label(move || {
             let q = (footer_state.current_quarter.get() as i32 + offset).clamp(0, 3) as usize;
-            match rounded_quarter_final_average(footer_state, q) {
-                Some(avg) => format!("{}: {avg}", crate::res::str::diary_average().format()),
+            match quarter_final_average(footer_state, q) {
+                Some(avg) => format!("{}: {avg:.2}", crate::res::str::diary_average().format()),
                 None => format!("{}: —", crate::res::str::diary_average().format()),
             }
         })
         .font(Font::Headline)
         .grow(Dimension::Width)
-        .align(TextAlign::Trailing)
+        .align(TextAlign::Center)
         .padding(Insets {
             top: 12.0,
             leading: PAD,
             bottom: 16.0,
-            trailing: PAD + 68.0,
+            trailing: PAD,
         }),
     ))
     .spacing(0.0)
