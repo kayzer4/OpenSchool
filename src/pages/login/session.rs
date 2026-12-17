@@ -126,19 +126,38 @@ pub fn try_refresh_token() -> Option<String> {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let old_refresh = secure::load(REFRESH_KEY)?;
-        let remembered_login = (secure::load(REMEMBER_KEY).as_deref() == Some("true"))
-            .then(|| Some((secure::load(USERNAME_KEY)?, secure::load(PASSWORD_KEY)?)))
-            .flatten();
+        let remembering = secure::load(REMEMBER_KEY).as_deref() == Some("true");
+        let remembered_login = if remembering {
+            match (secure::load(USERNAME_KEY), secure::load(PASSWORD_KEY)) {
+                (Some(username), Some(password)) if !username.is_empty() && !password.is_empty() => {
+                    Some((username, password))
+                }
+                _ => {
+                    nslog::nslog(
+                        "[Auth] session recovery unavailable: stored login credentials missing",
+                    );
+                    None
+                }
+            }
+        } else {
+            nslog::nslog("[Auth] session recovery unavailable: remember login is disabled");
+            None
+        };
         (old_refresh, secure::load(ACCOUNT_KEY), remembered_login)
     };
+    let mut recovery_attempted = false;
     let result = match openschool_api::auth::refresh_access_token(&old_refresh) {
         Ok((access, refresh)) => Ok((access, refresh)),
         Err(error) if error.is_unauthorized() => match remembered_login {
             Some((username, password)) => {
-                nslog::nslog("[Auth] refresh token rejected; restoring remembered session");
+                nslog::nslog("[Auth] refresh token rejected; starting full remembered sign-in");
+                recovery_attempted = true;
                 openschool_api::auth::Auth::new()
                     .login_auto_blocking(&username, &password)
-                    .map(|token| (token.access_token, token.refresh_token))
+                    .map(|token| {
+                        nslog::nslog("[Auth] remembered sign-in succeeded");
+                        (token.access_token, token.refresh_token)
+                    })
             }
             None => Err(error),
         },
@@ -161,6 +180,12 @@ pub fn try_refresh_token() -> Option<String> {
             Some(access)
         }
         Err(error) => {
+            if recovery_attempted {
+                nslog::nslog(&format!(
+                    "[Auth] remembered sign-in failed: {}",
+                    error.kind().code()
+                ));
+            }
             nslog::nslog(&format!("[Auth] refresh failed: {}", error.kind().code()));
             None
         }

@@ -1,4 +1,7 @@
-#![cfg(feature = "mock")]
+// These assert UIKit's bottom-sheet drag and keyboard choreography. Desktop
+// uses a centred dialog (no sheet drag) so it does not inherit the GTK button
+// background artefact from the old shared implementation.
+#![cfg(all(feature = "mock", feature = "uikit"))]
 
 use day::prelude::*;
 use day_mock::{MockProbe, MockToolkit};

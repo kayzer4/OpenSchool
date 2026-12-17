@@ -1,11 +1,11 @@
 use day::prelude::*;
 
+#[cfg(feature = "uikit")]
 const MAX_UP: f64 = 70.0;
 // Keep an ample sheet-colored surface behind the card while it rubber-bands upward.
 // A short strip exposed the transparent cover near the bottom on tall iPhones.
+#[cfg(feature = "uikit")]
 const FILLER_H: f64 = 320.0;
-#[allow(dead_code)]
-const RESIZE_MS: u32 = 380;
 pub(crate) const DIM_ALPHA: f64 = 0.50;
 
 #[cfg(feature = "uikit")]
@@ -121,6 +121,18 @@ fn card_bg() -> impl Fn() -> Color + Copy {
 }
 
 #[cfg(feature = "uikit")]
+fn cover_background() -> Color {
+    Color::rgba(0.0, 0.0, 0.0, DIM_ALPHA)
+}
+
+#[cfg(not(feature = "uikit"))]
+fn cover_background() -> Color {
+    // Desktop owns its dim layer so it can fade in with the card. UIKit's
+    // native presentation controller continues to own its backdrop.
+    Color::rgba(0.0, 0.0, 0.0, 0.0)
+}
+
+#[cfg(feature = "uikit")]
 fn gap_filler(drag_y: Signal<f64>, kb_h: Signal<f64>) -> AnyPiece {
     use day_uikit::UiKitExt;
     use objc2_ui_kit::UIColor;
@@ -136,15 +148,6 @@ fn gap_filler(drag_y: Signal<f64>, kb_h: Signal<f64>) -> AnyPiece {
         .translation(0.0, move || MAX_UP + drag_y.get() - kb_h.get())
         .any()
         .uikit(|view, _, _| view.setUserInteractionEnabled(false))
-        .any()
-}
-
-#[cfg(not(feature = "uikit"))]
-fn gap_filler(drag_y: Signal<f64>, kb_h: Signal<f64>) -> AnyPiece {
-    column(())
-        .background(card_bg())
-        .frame(crate::ios::viewport::get_screen_width(), FILLER_H)
-        .translation(0.0, move || MAX_UP + drag_y.get() - kb_h.get())
         .any()
 }
 
@@ -166,7 +169,13 @@ fn card_surface<P: Piece + 'static>(p: P) -> AnyPiece {
 }
 
 #[cfg(not(feature = "uikit"))]
-fn card_surface<P: Piece + 'static>(p: P) -> AnyPiece {
+fn card_surface<P: Piece + 'static>(p: P, compact: bool) -> AnyPiece {
+    // A desktop compact modal is docked to the window bottom.  A radius on
+    // all four corners leaves two dimmed crescents at the bottom, unlike a
+    // real sheet which continues flush into the screen edge.
+    if compact {
+        return column((p,)).background(card_bg()).any();
+    }
     column((p,)).background(card_bg()).corner_radius(20.0).any()
 }
 
@@ -175,117 +184,229 @@ pub fn modal_window<R: Route, S: Binding<Option<R>>, C: Piece + 'static>(
     min_h: f64,
     content: impl Fn(&R) -> C + 'static,
 ) -> impl Piece {
+    #[cfg(feature = "uikit")]
     let o_dim = open.clone();
+    #[cfg(feature = "uikit")]
     let o_drag = open.clone();
 
-    cover(open, move |route| {
+    cover(open.clone(), move |route| {
         crate::ios::nslog::nslog(&format!(
             "[Modal] cover closure evaluated for route: {}",
             route.key()
         ));
-        let drag_y = Signal::new(0.0);
-        let kb_h = crate::ios::keyboard::keyboard_height_signal();
-        let o_freeze = o_drag.clone();
-        let sheet_drag = move |d: Drag| {
-            if o_freeze.peek().is_none() {
-                return;
-            }
-            match d.phase {
-                DragPhase::Began => drag_y.set(0.0),
-                DragPhase::Changed => {
-                    let dy = d.translation.y;
-                    let off = if dy > 0.0 {
-                        dy
-                    } else {
-                        -MAX_UP * (1.0 - 1.0 / (1.0 + (-dy) / MAX_UP))
-                    };
-                    with_animation(AnimSpec::linear(0), move || drag_y.set(off));
-                }
-                DragPhase::Ended => {
-                    if kb_h.get() > 20.0 {
-                        crate::ios::keyboard::dismiss();
-                        with_animation(AnimSpec::ease_out(240), move || drag_y.set(0.0));
-                    } else if drag_y.get() > 70.0 {
-                        crate::ios::nslog::nslog(&format!(
-                            "[Modal] drag ended past threshold ({:.1}), closing",
-                            drag_y.get()
-                        ));
-                        close_modal(&o_freeze, "drag-end");
-                    } else {
-                        with_animation(AnimSpec::ease_out(240), move || drag_y.set(0.0));
-                    }
-                }
-            }
-        };
-
-        let o_tap = o_dim.clone();
-        let grabber = row((
-            spacer().grow(Dimension::Both),
-            column(())
-                .frame(36.0, 4.0)
-                .background(Color::rgba(0.7, 0.7, 0.7, 0.6))
-                .corner_radius(2.0),
-            spacer().grow(Dimension::Both),
-        ))
-        .grow(Dimension::Width)
-        .height(24.0)
-        .padding(Insets {
-            top: 0.0,
-            leading: 0.0,
-            bottom: 6.0,
-            trailing: 0.0,
-        });
-        let card = card_surface(section((
-            grabber,
-            if min_h > 0.0 {
+        #[cfg(not(feature = "uikit"))]
+        {
+            // A GTK button used as the dim target draws its own default grey
+            // surface. The old desktop branch also kept the iPhone-only
+            // filler strip, hence the opaque block above the header. Use an
+            // otherwise transparent tap surface and a compact centred card.
+            let o_tap = open.clone();
+            let appear = Signal::new(0.0);
+            let appear_set = appear.setter();
+            // `cover` mounts its route synchronously.  GTK can process an
+            // immediate queued callback before its first frame, making the
+            // modal look as though it appeared instantly.  Leave one frame
+            // for the translated initial state to reach the compositor.
+            day::reactive::on_main_delayed(16, move || {
+                with_animation(AnimSpec::ease_out(240), move || appear_set.set(1.0));
+            });
+            let tap_target = column(())
+                .grow(Dimension::Both)
+                .on_tap(move || close_modal(&o_tap, "dim-tap"));
+            let dim = column(())
+                .background(Color::rgba(0.0, 0.0, 0.0, DIM_ALPHA))
+                .opacity(move || appear.get())
+                .grow(Dimension::Both);
+            let body = if min_h > 0.0 {
                 zstack((column(()).height(min_h), content(route).any()))
                     .align(Alignment::Top)
                     .any()
             } else {
                 content(route).any()
-            },
-        )))
-        .on_drag(sheet_drag);
-        let card = card.translation(0.0, move || drag_y.get() - kb_h.get());
+            };
+            // A narrow desktop window is effectively the one-week layout.
+            // There the familiar bottom sheet is more usable than a floating
+            // dialog; wider windows retain the phone-width centred card.
+            let compact = size_class().is_some_and(|class| class.width <= WidthClass::Medium);
+            let drag_y = Signal::new(0.0);
+            let o_drag = open.clone();
+            let sheet_drag = move |d: Drag| {
+                if o_drag.peek().is_none() {
+                    return;
+                }
+                match d.phase {
+                    DragPhase::Began => drag_y.set(0.0),
+                    DragPhase::Changed => {
+                        // A sheet follows a downward pull.  Resist the
+                        // upward direction instead of allowing it to move
+                        // beneath the window edge.
+                        let dy = d.translation.y;
+                        let offset = if dy > 0.0 {
+                            dy
+                        } else {
+                            -36.0 * (1.0 - 1.0 / (1.0 + (-dy) / 36.0))
+                        };
+                        with_animation(AnimSpec::linear(0), move || drag_y.set(offset));
+                    }
+                    DragPhase::Ended => {
+                        if drag_y.get() > 70.0 {
+                            crate::ios::nslog::nslog(&format!(
+                                "[Modal] desktop drag ended past threshold ({:.1}), closing",
+                                drag_y.get()
+                            ));
+                            close_modal(&o_drag, "drag-end");
+                        } else {
+                            with_animation(AnimSpec::ease_out(220), move || drag_y.set(0.0));
+                        }
+                    }
+                }
+            };
+            let sheet_content = if compact {
+                let grabber = row((
+                    spacer().grow(Dimension::Both),
+                    column(())
+                        .frame(36.0, 4.0)
+                        .background(Color::rgba(0.5, 0.5, 0.5, 0.55))
+                        .corner_radius(2.0),
+                    spacer().grow(Dimension::Both),
+                ))
+                .grow(Dimension::Width)
+                .height(24.0)
+                .padding(Insets {
+                    top: 0.0,
+                    leading: 0.0,
+                    bottom: 6.0,
+                    trailing: 0.0,
+                });
+                section((grabber, body)).any()
+            } else {
+                section((body,)).any()
+            };
+            let card = if compact {
+                card_surface(sheet_content, true)
+                    .grow(Dimension::Width)
+                    .on_drag(sheet_drag)
+                    .any()
+            } else {
+                card_surface(sheet_content, false).width(420.0).any()
+            };
+            let card = card
+                .opacity(move || appear.get())
+                .translation(0.0, move || {
+                    (1.0 - appear.get()) * if compact { 72.0 } else { 24.0 }
+                        + if compact { drag_y.get() } else { 0.0 }
+                });
+            return zstack((dim.any(), tap_target.any(), card.any()))
+                .align(if compact {
+                    Alignment::Bottom
+                } else {
+                    Alignment::Center
+                })
+                .grow(Dimension::Both);
+        }
 
         #[cfg(feature = "uikit")]
-        let (filler, card) = (gap_filler(drag_y, kb_h).any(), card.any());
-        #[cfg(not(feature = "uikit"))]
-        let (filler, card) = (
-            gap_filler(drag_y, kb_h)
-                .animation(AnimSpec::ease_out(RESIZE_MS))
-                .any(),
-            card.animation(AnimSpec::ease_out(RESIZE_MS)).any(),
-        );
-
-        zstack((
-            modal_dim(button("").action(move || {
-                crate::ios::nslog::nslog("[Modal] dim button tapped");
-                if kb_h.get() > 20.0 {
-                    crate::ios::keyboard::dismiss();
-                } else {
-                    close_modal(&o_tap, "dim-tap");
+        {
+            let drag_y = Signal::new(0.0);
+            let kb_h = crate::ios::keyboard::keyboard_height_signal();
+            let o_freeze = o_drag.clone();
+            let sheet_drag = move |d: Drag| {
+                if o_freeze.peek().is_none() {
+                    return;
                 }
-            }))
+                match d.phase {
+                    DragPhase::Began => drag_y.set(0.0),
+                    DragPhase::Changed => {
+                        let dy = d.translation.y;
+                        let off = if dy > 0.0 {
+                            dy
+                        } else {
+                            -MAX_UP * (1.0 - 1.0 / (1.0 + (-dy) / MAX_UP))
+                        };
+                        with_animation(AnimSpec::linear(0), move || drag_y.set(off));
+                    }
+                    DragPhase::Ended => {
+                        if kb_h.get() > 20.0 {
+                            crate::ios::keyboard::dismiss();
+                            with_animation(AnimSpec::ease_out(240), move || drag_y.set(0.0));
+                        } else if drag_y.get() > 70.0 {
+                            crate::ios::nslog::nslog(&format!(
+                                "[Modal] drag ended past threshold ({:.1}), closing",
+                                drag_y.get()
+                            ));
+                            close_modal(&o_freeze, "drag-end");
+                        } else {
+                            with_animation(AnimSpec::ease_out(240), move || drag_y.set(0.0));
+                        }
+                    }
+                }
+            };
+
+            let o_tap = o_dim.clone();
+            let grabber = row((
+                spacer().grow(Dimension::Both),
+                column(())
+                    .frame(36.0, 4.0)
+                    .background(Color::rgba(0.7, 0.7, 0.7, 0.6))
+                    .corner_radius(2.0),
+                spacer().grow(Dimension::Both),
+            ))
+            .grow(Dimension::Width)
+            .height(24.0)
+            .padding(Insets {
+                top: 0.0,
+                leading: 0.0,
+                bottom: 6.0,
+                trailing: 0.0,
+            });
+            let card = card_surface(section((
+                grabber,
+                if min_h > 0.0 {
+                    zstack((column(()).height(min_h), content(route).any()))
+                        .align(Alignment::Top)
+                        .any()
+                } else {
+                    content(route).any()
+                },
+            )))
+            .on_drag(sheet_drag);
+            let card = card.translation(0.0, move || drag_y.get() - kb_h.get());
+
+            #[cfg(feature = "uikit")]
+            let (filler, card) = (gap_filler(drag_y, kb_h).any(), card.any());
+            #[cfg(not(feature = "uikit"))]
+            let (filler, card) = (
+                gap_filler(drag_y, kb_h)
+                    .animation(AnimSpec::ease_out(RESIZE_MS))
+                    .any(),
+                card.animation(AnimSpec::ease_out(RESIZE_MS)).any(),
+            );
+
+            zstack((
+                modal_dim(button("").action(move || {
+                    crate::ios::nslog::nslog("[Modal] dim button tapped");
+                    if kb_h.get() > 20.0 {
+                        crate::ios::keyboard::dismiss();
+                    } else {
+                        close_modal(&o_tap, "dim-tap");
+                    }
+                }))
+                .grow(Dimension::Both)
+                .any(),
+                filler,
+                card,
+            ))
+            .align(Alignment::Bottom)
             .grow(Dimension::Both)
-            .any(),
-            filler,
-            card,
-        ))
-        .align(Alignment::Bottom)
-        .grow(Dimension::Both)
+        }
     })
     .unrouted()
-    .background(|_| Color::rgba(0.0, 0.0, 0.0, DIM_ALPHA))
+    .background(|_| cover_background())
 }
 
+#[cfg(feature = "uikit")]
 fn modal_dim<P: Piece>(p: P) -> AnyPiece {
-    #[cfg(feature = "uikit")]
-    {
-        use day_uikit::UiKitExt;
-        p.uikit(|view, _, mtm| crate::ios::modal::configure_cover(view, mtm))
-            .any()
-    }
-    #[cfg(not(feature = "uikit"))]
-    p.any()
+    use day_uikit::UiKitExt;
+    p.uikit(|view, _, mtm| crate::ios::modal::configure_cover(view, mtm))
+        .any()
 }

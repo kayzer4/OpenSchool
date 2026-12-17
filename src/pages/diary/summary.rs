@@ -7,48 +7,69 @@ mod year;
 
 use self::data::*;
 use self::{quarter::quarter_summary_at, year::year_summary_at};
+use super::PAD;
+#[cfg(feature = "uikit")]
 use super::pager::summary_drag;
-use super::{PAD, SWIPE_GEN, SWIPE_PENDING};
+#[cfg(feature = "uikit")]
+use super::{SWIPE_GEN, SWIPE_PENDING};
 use crate::app::AppState;
 use day::prelude::*;
+#[cfg(feature = "uikit")]
 use std::sync::atomic::Ordering;
 
 pub(super) fn summary_view(state: AppState, period_revision: Signal<u64>) -> impl Piece {
-    Scope::current().on_cleanup(|| {
-        SWIPE_GEN.fetch_add(1, Ordering::AcqRel);
-        SWIPE_PENDING.store(-1, Ordering::Release);
-    });
-    let page_width = Signal::new(crate::ios::viewport::get_screen_width());
-    let drag_x = Signal::new(0.0);
-    day::reactive::watch(
-        move || (state.current_quarter.get(), period_revision.get()),
-        move |_, _| drag_x.set(0.0),
-    );
-    let s_prev = state;
-    let s_cur = state;
-    let s_next = state;
-    let w = page_width.get();
-    column((crate::ios::drag::horizontal_pager(
-        zstack((
-            when(
-                move || s_prev.current_quarter.get() > 0,
-                move || summary_page(s_prev, -1, w).translation(move || drag_x.get() - w, 0.0),
-            ),
-            when(
-                move || s_next.current_quarter.get() < 4,
-                move || summary_page(s_next, 1, w).translation(move || drag_x.get() + w, 0.0),
-            ),
-            summary_page(s_cur, 0, w).translation(move || drag_x.get(), 0.0),
-        ))
-        .align(Alignment::TopLeading),
-        summary_drag(drag_x, page_width, state),
-    )
-    .width(w),))
-    .spacing(0.0)
-    .width(w)
+    // See `pager::week_view`: 390pt is the UIKit fallback, not a GTK window
+    // measurement.  Desktop pages must take the width proposed by their
+    // scroll viewport instead of being centred at that fallback width.
+    #[cfg(not(feature = "uikit"))]
+    {
+        let _ = period_revision;
+        summary_page_content(state, 0).grow(Dimension::Width)
+    }
+
+    #[cfg(feature = "uikit")]
+    {
+        Scope::current().on_cleanup(|| {
+            SWIPE_GEN.fetch_add(1, Ordering::AcqRel);
+            SWIPE_PENDING.store(-1, Ordering::Release);
+        });
+        let page_width = Signal::new(crate::ios::viewport::get_screen_width());
+        let drag_x = Signal::new(0.0);
+        day::reactive::watch(
+            move || (state.current_quarter.get(), period_revision.get()),
+            move |_, _| drag_x.set(0.0),
+        );
+        let s_prev = state;
+        let s_cur = state;
+        let s_next = state;
+        let w = page_width.get();
+        column((crate::ios::drag::horizontal_pager(
+            zstack((
+                when(
+                    move || s_prev.current_quarter.get() > 0,
+                    move || summary_page(s_prev, -1, w).translation(move || drag_x.get() - w, 0.0),
+                ),
+                when(
+                    move || s_next.current_quarter.get() < 4,
+                    move || summary_page(s_next, 1, w).translation(move || drag_x.get() + w, 0.0),
+                ),
+                summary_page(s_cur, 0, w).translation(move || drag_x.get(), 0.0),
+            ))
+            .align(Alignment::TopLeading),
+            summary_drag(drag_x, page_width, state),
+        )
+        .width(w),))
+        .spacing(0.0)
+        .width(w)
+    }
 }
 
+#[cfg(feature = "uikit")]
 fn summary_page(state: AppState, offset: i32, w: f64) -> impl Piece {
+    summary_page_content(state, offset).width(w)
+}
+
+fn summary_page_content(state: AppState, offset: i32) -> impl Piece {
     let title_state = state;
     let header_state = state;
     let qs_state = state;
@@ -103,7 +124,6 @@ fn summary_page(state: AppState, offset: i32, w: f64) -> impl Piece {
         ),
     ))
     .spacing(0.0)
-    .width(w)
 }
 
 fn year_summary_average(state: AppState) -> impl Piece {
@@ -163,7 +183,7 @@ fn quarter_summary_footer(state: AppState, offset: i32) -> impl Piece {
         }),
     ))
     .spacing(0.0)
-    .width(crate::ios::viewport::get_screen_width())
+    .grow(Dimension::Width)
 }
 
 fn quarter_summary_header() -> impl Piece {

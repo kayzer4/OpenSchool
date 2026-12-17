@@ -23,17 +23,20 @@ pub(super) fn quarter_tabs(
     show_summary: Signal<bool>,
     period_revision: Signal<u64>,
 ) -> impl Piece {
-    row((
-        quarter_btn(state, "I", 0, show_summary, period_revision),
-        quarter_btn(state, "II", 1, show_summary, period_revision),
-        quarter_btn(state, "III", 2, show_summary, period_revision),
-        quarter_btn(state, "IV", 3, show_summary, period_revision),
-        year_btn(state, show_summary, period_revision),
-    ))
-    .spacing(6.0)
+    crate::components::centered_wrap::centered_wrap(
+        vec![
+            quarter_btn(state, "I", 0, show_summary, period_revision).any(),
+            quarter_btn(state, "II", 1, show_summary, period_revision).any(),
+            quarter_btn(state, "III", 2, show_summary, period_revision).any(),
+            quarter_btn(state, "IV", 3, show_summary, period_revision).any(),
+            year_btn(state, show_summary, period_revision).any(),
+        ],
+        8.0,
+        6.0,
+    )
     .padding(Insets {
         top: 0.0,
-        leading: 12.0,
+        leading: 16.0,
         bottom: 8.0,
         trailing: 12.0,
     })
@@ -46,26 +49,17 @@ fn quarter_btn(
     show_summary: Signal<bool>,
     revision: Signal<u64>,
 ) -> impl Piece {
-    button(move || {
-        if state.current_quarter.get() == q && !state.marks_loading.get() {
-            format!("[{title}]")
-        } else {
-            title.to_string()
-        }
-    })
+    button(title)
+    .selected(move || state.current_quarter.get() == q && !state.marks_loading.get())
     .action(move || choose_quarter(state, show_summary, revision, q))
     .id(day::id!(quarter, title))
 }
 
 fn year_btn(state: AppState, show_summary: Signal<bool>, revision: Signal<u64>) -> impl Piece {
-    button(move || {
-        if state.current_quarter.get() == crate::app::state::YEAR_QUARTER
+    button(crate::res::str::diary_year())
+    .selected(move || {
+        state.current_quarter.get() == crate::app::state::YEAR_QUARTER
             && !state.marks_loading.get()
-        {
-            format!("[{}]", crate::res::str::diary_year().format())
-        } else {
-            crate::res::str::diary_year().format()
-        }
     })
     .action(move || {
         choose_quarter(
@@ -84,6 +78,7 @@ fn cancel_period_swipe(revision: Signal<u64>) {
     revision.update(|value| *value += 1);
 }
 
+#[cfg(feature = "uikit")]
 pub(super) fn selected_quarter_has_current_week(state: AppState) -> bool {
     let index = state.current_week_index.get();
     index >= 0
@@ -132,14 +127,10 @@ pub(super) fn sub_tabs(
     let s1 = state;
     let s2 = state;
     let s3 = state;
-    row((
-        button(move || {
-            if !show_summary.get() {
-                format!("● {}", crate::res::str::diary_weeks().format())
-            } else {
-                format!("○ {}", crate::res::str::diary_weeks().format())
-            }
-        })
+    crate::components::centered_wrap::centered_wrap(
+        vec![
+            button(crate::res::str::diary_weeks())
+        .selected(move || !show_summary.get())
         .action(move || {
             if show_summary.get() {
                 haptics::tick();
@@ -153,14 +144,10 @@ pub(super) fn sub_tabs(
                 crate::pages::diary::data::load_week(s2, s2.current_week_index.get());
             }
         })
-        .id(day::id!(sub_weeks)),
-        button(move || {
-            if show_summary.get() {
-                format!("● {}", crate::res::str::diary_summary().format())
-            } else {
-                format!("○ {}", crate::res::str::diary_summary().format())
-            }
-        })
+        .id(day::id!(sub_weeks))
+        .any(),
+            button(crate::res::str::diary_summary())
+        .selected(move || show_summary.get())
         .action(move || {
             if !show_summary.get() {
                 haptics::tick();
@@ -170,9 +157,12 @@ pub(super) fn sub_tabs(
             let q = s3.current_quarter.get();
             select_quarter(s3, q);
         })
-        .id(day::id!(sub_summary)),
-    ))
-    .spacing(12.0)
+        .id(day::id!(sub_summary))
+        .any(),
+        ],
+        8.0,
+        6.0,
+    )
     .padding(Insets {
         top: 0.0,
         leading: 16.0,

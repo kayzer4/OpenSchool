@@ -6,12 +6,35 @@ use day::pullrefresh::pull_to_refresh;
 use std::sync::atomic::{AtomicI32, AtomicU64};
 
 const PAD: f64 = 20.0;
+#[cfg(any(feature = "uikit", test))]
 const SWIPE_THRESHOLD: f64 = 36.0;
+#[cfg(any(feature = "uikit", test))]
 const SWIPE_AXIS_LOCK: f64 = 8.0;
+#[cfg(any(feature = "uikit", test))]
 const SWIPE_EDGE_DAMP: f64 = 0.3;
 
 static SWIPE_GEN: AtomicU64 = AtomicU64::new(0);
 static SWIPE_PENDING: AtomicI32 = AtomicI32::new(-1);
+
+#[cfg(feature = "uikit")]
+fn responsive_week_view(state: AppState, revision: Signal<u64>) -> impl Piece {
+    rebuild_on_class_change(move || week_view(state, revision))
+}
+
+#[cfg(not(feature = "uikit"))]
+fn responsive_week_view(state: AppState, revision: Signal<u64>) -> impl Piece {
+    week_view(state, revision)
+}
+
+#[cfg(feature = "uikit")]
+fn responsive_summary_view(state: AppState, revision: Signal<u64>) -> impl Piece {
+    rebuild_on_class_change(move || summary_view(state, revision))
+}
+
+#[cfg(not(feature = "uikit"))]
+fn responsive_summary_view(state: AppState, revision: Signal<u64>) -> impl Piece {
+    summary_view(state, revision)
+}
 
 pub fn rebuild_on_class_change<P: Piece + 'static>(build: impl Fn() -> P + 'static) -> impl Piece {
     each(
@@ -39,11 +62,14 @@ pub fn render() -> impl Piece {
             quarter_tabs(state, show_summary, period_revision),
             when(
                 move || !show_summary.get(),
-                move || rebuild_on_class_change(move || week_view(state, period_revision)),
+                // GTK has a live viewport-width signal in the multiweek
+                // diary. A coarse size-class rebuild tears that signal down
+                // and leaves a stale layout after ordinary resizes.
+                move || responsive_week_view(state, period_revision),
             ),
             when(
                 move || show_summary.get(),
-                move || rebuild_on_class_change(move || summary_view(state, period_revision)),
+                move || responsive_summary_view(state, period_revision),
             ),
         ))
         .spacing(0.0)

@@ -1,5 +1,6 @@
 use day::prelude::*;
 
+#[allow(dead_code)] // Desktop pages intentionally use fluid layout, without fixed-width pagers.
 pub(crate) fn horizontal_pager(
     content: impl Piece,
     handler: impl Fn(Drag) + 'static,

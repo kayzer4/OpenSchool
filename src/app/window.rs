@@ -18,6 +18,7 @@ pub fn window() -> day::WindowOptions {
 }
 
 pub fn root() -> impl Piece {
+    configure_development_vector_root();
     log_bridge::install();
     nslog::nslog("[init] OpenSchool App starting");
     locale::remember_startup_locale();
@@ -45,6 +46,27 @@ pub fn root() -> impl Piece {
     day::register_preferences(crate::pages::settings::settings_body);
     window_shell(true)
 }
+
+/// `day launch` stages SVGs beside the executable.  A plain `cargo run` (and
+/// consequently `cargo watch`) intentionally does not package resources, so
+/// GTK's tab switcher otherwise receives no icon at all during local work.
+/// Keep this development-only fallback out of packaged builds.
+#[cfg(all(not(feature = "uikit"), debug_assertions))]
+fn configure_development_vector_root() {
+    if std::env::var_os("DAY_VECTOR_SVG_ROOT").is_some() {
+        return;
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resource/vectors");
+    if path.is_dir() {
+        // Called at application startup before the app starts its worker
+        // threads; this is the one safe point to establish the process-wide
+        // resource lookup used by the GTK toolkit.
+        unsafe { std::env::set_var("DAY_VECTOR_SVG_ROOT", path) };
+    }
+}
+
+#[cfg(not(all(not(feature = "uikit"), debug_assertions)))]
+fn configure_development_vector_root() {}
 
 /// Starts the services that require a live authenticated session.
 ///

@@ -1,12 +1,20 @@
+#[cfg(any(feature = "uikit", test))]
 use super::super::period::select_quarter;
+#[cfg(any(feature = "uikit", test))]
 use super::super::{SWIPE_AXIS_LOCK, SWIPE_EDGE_DAMP, SWIPE_GEN, SWIPE_PENDING, SWIPE_THRESHOLD};
+#[cfg(any(feature = "uikit", test))]
 use crate::app::AppState;
+#[cfg(any(feature = "uikit", test))]
 use crate::app::preferences::haptics;
+#[cfg(any(feature = "uikit", test))]
 use day::prelude::*;
+#[cfg(feature = "uikit")]
 use openschool_api::entities::DaySchedule;
 
+#[cfg(any(feature = "uikit", test))]
 use std::sync::atomic::Ordering;
 
+#[cfg(feature = "uikit")]
 pub(super) fn lessons_at(state: AppState, offset: i32) -> Vec<DaySchedule> {
     if offset == 0 {
         state.lessons.get()
@@ -18,10 +26,12 @@ pub(super) fn lessons_at(state: AppState, offset: i32) -> Vec<DaySchedule> {
     }
 }
 
+#[cfg(feature = "uikit")]
 pub(super) fn pager_go(state: AppState, page_width: Signal<f64>, drag_x: Signal<f64>, dir: i32) {
     start_week_swipe(state, drag_x, page_width, dir, 180);
 }
 
+#[cfg(any(feature = "uikit", test))]
 fn start_week_swipe(
     state: AppState,
     drag_x: Signal<f64>,
@@ -57,6 +67,7 @@ fn start_week_swipe(
     spawn_week_slide(drag_x.setter(), dur_ms, new_idx, my_gen);
 }
 
+#[cfg(any(feature = "uikit", test))]
 fn spawn_week_slide(set_drag: day::reactive::Setter<f64>, dur_ms: u32, new_idx: i32, my_gen: u64) {
     let recovery_drag = set_drag;
     crate::app::data::worker::spawn_guarded(
@@ -85,6 +96,7 @@ fn spawn_week_slide(set_drag: day::reactive::Setter<f64>, dur_ms: u32, new_idx: 
     );
 }
 
+#[cfg(any(feature = "uikit", test))]
 pub(in crate::pages::diary) fn pager_drag(
     drag_x: Signal<f64>,
     page_width: Signal<f64>,
@@ -146,6 +158,7 @@ pub(in crate::pages::diary) fn pager_drag(
     }
 }
 
+#[cfg(any(feature = "uikit", test))]
 pub(in crate::pages::diary) fn summary_drag(
     drag_x: Signal<f64>,
     page_width: Signal<f64>,

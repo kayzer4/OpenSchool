@@ -123,6 +123,7 @@ pub fn render(slot: ItemSlot<LessonSlot, u32>, date_str: String) -> impl Piece {
                     label(move || s_title.with(|s| s.subject_title.clone()))
                         .font(Font::Body)
                         .weight(FontWeight::Semibold)
+                        .single_line()
                         .grow(Dimension::Both),
                     row((
                         when(
@@ -183,6 +184,7 @@ pub fn render(slot: ItemSlot<LessonSlot, u32>, date_str: String) -> impl Piece {
                         label(move || s_topic.with(|s| s.topic.clone().unwrap_or_default()))
                             .font(Font::Caption)
                             .secondary()
+                            .single_line()
                     },
                 ),
                 when(
@@ -225,6 +227,7 @@ pub fn render(slot: ItemSlot<LessonSlot, u32>, date_str: String) -> impl Piece {
                             .font(Font::Caption)
                             .weight(FontWeight::Semibold)
                             .color(colors::ACCENT)
+                            .single_line()
                             .padding(Insets {
                                 top: 2.0,
                                 leading: 0.0,
@@ -297,4 +300,81 @@ pub fn render(slot: ItemSlot<LessonSlot, u32>, date_str: String) -> impl Piece {
     ))
     .spacing(0.0)
     .align(HAlign::Leading)
+}
+
+/// Dense, fixed-height desktop representation.  A desktop diary can show
+/// several weeks side by side, so a variable-height card (long homework,
+/// comments, etc.) makes the same lesson number drift between columns.  The
+/// complete text remains available in the lesson sheet after a click.
+#[cfg(not(feature = "uikit"))]
+pub fn desktop_render(
+    slot: ItemSlot<LessonSlot, u32>,
+    date_str: String,
+    drag_consumed: Signal<bool>,
+) -> impl Piece {
+    let state = AppState::ambient();
+    let s_number = slot;
+    let s_time = slot;
+    let s_detail = slot;
+    let s_mark = slot;
+    let date_for_tap = date_str;
+
+    row((
+        column((
+            label(move || s_number.with(|lesson| lesson.number.to_string()))
+                .font(Font::Body)
+                .weight(FontWeight::Semibold)
+                .tabular(),
+            label(move || s_time.with(|lesson| format::strip_seconds(&lesson.start_time)))
+                .font(Font::Caption)
+                .secondary()
+                .tabular(),
+        ))
+        .width(38.0)
+        .align(HAlign::Center)
+        .spacing(1.0),
+        label(move || slot.with(|lesson| lesson.subject_title.clone()))
+        .font(Font::Subheadline)
+        .weight(FontWeight::Semibold)
+        .align(TextAlign::Leading)
+        .single_line()
+        .grow(Dimension::Width),
+        label(move || {
+            s_mark.with(|lesson| mark_of(lesson).unwrap_or("—").to_owned())
+        })
+        .font(Font::Body)
+        .weight(FontWeight::Semibold)
+        .tabular()
+        .color(move || {
+            s_mark.with(|lesson| match mark_of(lesson) {
+                Some(mark) => format::grade_color(mark),
+                None => colors::GRAY_400,
+            })
+        })
+        .frame(30.0, 30.0)
+        .align(TextAlign::Center),
+    ))
+    .spacing(8.0)
+    .padding(Insets {
+        top: 6.0,
+        leading: 10.0,
+        bottom: 6.0,
+        trailing: 8.0,
+    })
+    .height(52.0)
+    .align(VAlign::Top)
+    .on_tap(move || {
+        // GTK delivers the click after the drag's End event.  Do not open a
+        // lesson for a gesture which was already consumed as a week swipe.
+        if drag_consumed.get() {
+            return;
+        }
+        let date = date_for_tap.clone();
+        s_detail.with(|lesson| {
+            crate::pages::diary::lesson_peek::open_peek(
+                state,
+                detail_target(state, lesson, date),
+            );
+        });
+    })
 }
