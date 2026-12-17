@@ -24,7 +24,6 @@ pub fn render() -> impl Piece {
             system_settings().any(),
             appearance_section(state).any(),
             haptics_section(state).any(),
-            notifications_section().any(),
             security::pin_section(state, pin_enabled).any(),
             security::biometric_section(state, pin_enabled).any(),
             dev_settings(state).any(),
@@ -43,49 +42,6 @@ pub fn render() -> impl Piece {
         .grow(Dimension::Both),
     )
     .grow(Dimension::Both)
-}
-
-fn notifications_section() -> impl Piece {
-    use day_part_permissions::{Permission, Status};
-    // Permission requests finish asynchronously. Keeping this state in a signal
-    // lets the row reflect a grant immediately, instead of requiring the user
-    // to leave and reopen Settings.
-    let notifications_enabled =
-        Signal::new(day_part_permissions::status(Permission::Notifications) == Status::Granted);
-    let notification_request_pending = Signal::new(false);
-    when(day_part_local_notify::is_supported, move || {
-        section((
-            label(res::str::settings_notifications()).font(Font::Headline),
-            label(res::str::settings_notifications_hint())
-                .font(Font::Footnote)
-                .secondary(),
-            when(
-                move || notifications_enabled.get(),
-                || label(res::str::settings_notifications_enabled()).color(colors::SUCCESS),
-            )
-            .otherwise(move || {
-                button(res::str::settings_enable_notifications())
-                    .enabled(move || !notification_request_pending.get())
-                    .action(move || {
-                        // A system permission prompt is asynchronous. Do not let
-                        // repeated taps queue several requests before its callback
-                        // updates the row.
-                        if notification_request_pending.get() {
-                            return;
-                        }
-                        notification_request_pending.set(true);
-                        let enabled = notifications_enabled.setter();
-                        let pending = notification_request_pending.setter();
-                        crate::pages::diary::grade_checker::request_notification_access(
-                            move |granted| {
-                                enabled.set(granted);
-                                pending.set(false);
-                            },
-                        );
-                    })
-            }),
-        ))
-    })
 }
 
 fn profile_section(state: AppState) -> impl Piece {
@@ -299,7 +255,6 @@ fn dev_settings(state: AppState) -> impl Piece {
             }),
         ))
         .title(res::str::settings_dev_tools()),
-        input_diagnostics_section().any(),
         section((
             label(res::str::settings_app_logs())
                 .font(Font::Headline)
@@ -347,47 +302,10 @@ fn dev_settings(state: AppState) -> impl Piece {
 
 #[cfg(not(debug_assertions))]
 fn dev_settings(_state: AppState) -> impl Piece {
-    column((
-        section((
-            label(res::str::settings_about()).font(Font::Headline),
-            label(move || format!("{}: v0.1.0", res::str::settings_version().format())),
-        ))
-        .title(res::str::settings_information()),
-        input_diagnostics_section().any(),
+    column((section((
+        label(res::str::settings_about()).font(Font::Headline),
+        label(move || format!("{}: v0.1.0", res::str::settings_version().format())),
     ))
+    .title(res::str::settings_information()),))
     .spacing(16.0)
-}
-
-/// User-exportable input diagnostics are deliberately limited to native
-/// AutoFill trait snapshots. Unlike the debug app-log viewer they are safe to
-/// expose in release builds: no credentials, response bodies, or API logs are
-/// collected here.
-fn input_diagnostics_section() -> impl Piece {
-    let copied = Signal::new(false);
-    section((
-        label(res::str::autofill_diagnostics_title()).font(Font::Headline),
-        label(res::str::autofill_diagnostics_hint())
-            .font(Font::Footnote)
-            .secondary(),
-        button(res::str::autofill_diagnostics_copy()).action(move || {
-            let diagnostics = nslog::autofill_diagnostics();
-            let text = if diagnostics.is_empty() {
-                res::str::autofill_diagnostics_empty().format()
-            } else {
-                diagnostics
-            };
-            day_part_clipboard::set_text(&text);
-            crate::app::preferences::haptics::tick();
-            copied.set(true);
-        }),
-        when(
-            move || copied.get(),
-            || {
-                label(res::str::autofill_diagnostics_copied())
-                    .font(Font::Footnote)
-                    .color(colors::SUCCESS)
-            },
-        ),
-    ))
-    .title(res::str::autofill_diagnostics_title())
 }

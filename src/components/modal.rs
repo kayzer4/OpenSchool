@@ -2,8 +2,9 @@ use day::prelude::*;
 
 #[cfg(feature = "uikit")]
 const MAX_UP: f64 = 70.0;
-// Keep an ample sheet-colored surface behind the card while it rubber-bands upward.
-// A short strip exposed the transparent cover near the bottom on tall iPhones.
+// This surface begins immediately *below* the docked sheet. It only becomes
+// visible while an upward rubber-band pull exposes space at the window bottom;
+// it must never occupy space above the grabber.
 #[cfg(feature = "uikit")]
 const FILLER_H: f64 = 320.0;
 pub(crate) const DIM_ALPHA: f64 = 0.50;
@@ -136,6 +137,7 @@ fn cover_background() -> Color {
 fn gap_filler(drag_y: Signal<f64>, kb_h: Signal<f64>) -> AnyPiece {
     use day_uikit::UiKitExt;
     use objc2_ui_kit::UIColor;
+
     column(())
         .background(card_bg())
         .uikit(|view, _class, _mtm| {
@@ -145,7 +147,11 @@ fn gap_filler(drag_y: Signal<f64>, kb_h: Signal<f64>) -> AnyPiece {
         })
         .any()
         .frame(crate::ios::viewport::get_screen_width(), FILLER_H)
-        .translation(0.0, move || MAX_UP + drag_y.get() - kb_h.get())
+        // Bottom alignment places the filler at `height - FILLER_H`. Shift it
+        // by its own height so its top is exactly at the sheet's bottom edge.
+        // A negative (upward) drag then reveals this sheet-coloured extension
+        // at the bottom, never above the grabber.
+        .translation(0.0, move || FILLER_H + drag_y.get() - kb_h.get())
         .any()
         .uikit(|view, _, _| view.setUserInteractionEnabled(false))
         .any()
@@ -160,7 +166,6 @@ fn card_surface<P: Piece + 'static>(p: P) -> AnyPiece {
     // edge on UIKit; this container is the single clipped sheet surface.
     column((p,))
         .background(card_bg())
-        .corner_radius(20.0)
         .uikit(|view, _class, _mtm| {
             view.setBackgroundColor(Some(&UIColor::secondarySystemGroupedBackgroundColor()));
             crate::ios::modal::configure_card_surface(view, _mtm);
@@ -371,16 +376,7 @@ pub fn modal_window<R: Route, S: Binding<Option<R>>, C: Piece + 'static>(
             )))
             .on_drag(sheet_drag);
             let card = card.translation(0.0, move || drag_y.get() - kb_h.get());
-
-            #[cfg(feature = "uikit")]
-            let (filler, card) = (gap_filler(drag_y, kb_h).any(), card.any());
-            #[cfg(not(feature = "uikit"))]
-            let (filler, card) = (
-                gap_filler(drag_y, kb_h)
-                    .animation(AnimSpec::ease_out(RESIZE_MS))
-                    .any(),
-                card.animation(AnimSpec::ease_out(RESIZE_MS)).any(),
-            );
+            let filler = gap_filler(drag_y, kb_h).any();
 
             zstack((
                 modal_dim(button("").action(move || {
@@ -394,7 +390,7 @@ pub fn modal_window<R: Route, S: Binding<Option<R>>, C: Piece + 'static>(
                 .grow(Dimension::Both)
                 .any(),
                 filler,
-                card,
+                card.any(),
             ))
             .align(Alignment::Bottom)
             .grow(Dimension::Both)

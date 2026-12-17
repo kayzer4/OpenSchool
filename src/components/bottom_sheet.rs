@@ -102,7 +102,21 @@ pub fn network_error_sheet(state: AppState) -> impl Piece {
                         })
                         .any()
                 },
-            ),))
+            )
+            .otherwise(move || {
+                button(res::str::notice_dismiss())
+                    .prominent()
+                    .tweak(|node| crate::components::modal::native_glass_button(node, true))
+                    .grow(Dimension::Width)
+                    .action(move || close_sheet(state, "acknowledge"))
+                    .padding(Insets {
+                        top: 4.0,
+                        leading: 16.0,
+                        bottom: 4.0,
+                        trailing: 16.0,
+                    })
+                    .any()
+            }),))
             .align(HAlign::Center)
             .grow(Dimension::Width)
             .padding(Insets {
