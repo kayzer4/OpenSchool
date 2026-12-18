@@ -7,86 +7,68 @@ use day::prelude::*;
 
 use super::security;
 
-/// Installs the Day Showcase-style settings declaration once. The package
-/// supplies the native grouped root list, navigation and platform row chrome;
-/// app-owned pages remain custom so secure PIN/biometric state keeps its
-/// existing behavior.
-pub fn install_preferences() {
-    static INSTALLED: std::sync::Once = std::sync::Once::new();
-    INSTALLED.call_once(|| {
-        use day_piece_settings::{Group, Preferences, Presentation};
+/// One compact native form: every setting is immediately editable.  This is
+/// intentionally not a directory of subpages, so changing language, theme or
+/// PIN does not require entering and leaving another screen.
+pub fn render() -> impl Piece {
+    let state = AppState::ambient();
+    let pin_enabled = security::pin_enabled(state);
 
-        Preferences::new()
-            .presentation(Presentation::Navigation)
-            .title(res::str::settings_title().format())
-            .group(
-                Group::new("general", res::str::settings_general().format())
-                    .icon(res::vectors::globe)
-                    .custom(|| {
-                        AppState::get_main()
-                            .map_or_else(|| column(()).any(), |_| system_settings().any())
-                    }),
-            )
-            .group(
-                Group::new("appearance", res::str::settings_appearance().format())
-                    .icon(res::vectors::sun)
-                    .custom(|| {
-                        AppState::get_main().map_or_else(
-                            || column(()).any(),
-                            |state| appearance_section(state).any(),
-                        )
-                    }),
-            )
-            .group(
-                Group::new("interaction", res::str::settings_feedback().format())
-                    .icon(day::prelude::Symbol::Circle)
-                    .custom(|| {
-                        AppState::get_main()
-                            .map_or_else(|| column(()).any(), |state| haptics_section(state).any())
-                    }),
-            )
-            .group(
-                Group::new("security", res::str::settings_pin_login().format())
-                    .icon(res::vectors::lock)
-                    .custom(|| {
-                        AppState::get_main().map_or_else(
-                            || column(()).any(),
-                            |state| {
-                                let pin_enabled = security::pin_enabled(state);
-                                column((
-                                    security::pin_section(state, pin_enabled),
-                                    security::biometric_section(state, pin_enabled),
-                                ))
-                                .spacing(16.0)
-                                .any()
-                            },
-                        )
-                    }),
-            )
-            .group(
-                Group::new("account", res::str::settings_logout().format())
-                    .icon(day::prelude::Symbol::Forward)
-                    .custom(|| {
-                        AppState::get_main()
-                            .map_or_else(|| column(()).any(), |state| logout_section(state).any())
-                    }),
-            )
-            .group(
-                Group::new("developer", res::str::settings_dev_tools().format())
-                    .icon(day::prelude::Symbol::Settings)
-                    .available(|| cfg!(debug_assertions))
-                    .custom(|| {
-                        AppState::get_main()
-                            .map_or_else(|| column(()).any(), |state| dev_settings(state).any())
-                    }),
-            )
-            .install();
-    });
+    scroll(
+        form((
+            when(
+                move || state.is_authenticated.get(),
+                move || profile_section(state).any(),
+            ),
+            system_settings().any(),
+            appearance_section(state).any(),
+            haptics_section(state).any(),
+            security::pin_section(state, pin_enabled).any(),
+            security::biometric_section(state, pin_enabled).any(),
+            dev_settings(state).any(),
+            when(
+                move || state.is_authenticated.get(),
+                move || logout_section(state).any(),
+            ),
+            spacer().frame(0.0, 12.0).any(),
+        ))
+        .padding(Insets {
+            top: 8.0,
+            leading: 0.0,
+            bottom: 12.0,
+            trailing: 0.0,
+        })
+        .grow(Dimension::Both),
+    )
+    .grow(Dimension::Both)
 }
 
-pub fn render() -> AnyPiece {
-    install_preferences();
-    day_piece_settings::page()
+fn profile_section(state: AppState) -> impl Piece {
+    section((
+        label(move || state.full_name.get())
+            .font(Font::Headline)
+            .align(TextAlign::Center),
+        label(move || state.school_name.get())
+            .font(Font::Subheadline)
+            .secondary()
+            .align(TextAlign::Center),
+        when(
+            move || !state.class_label.get().is_empty(),
+            move || {
+                label(move || {
+                    format!(
+                        "{}: {}",
+                        res::str::settings_class().format(),
+                        state.class_label.get()
+                    )
+                })
+                .font(Font::Caption)
+                .secondary()
+                .align(TextAlign::Center)
+            },
+        ),
+        crate::components::child_context::child_switcher(state),
+    ))
 }
 
 fn appearance_section(state: AppState) -> impl Piece {
@@ -100,7 +82,7 @@ fn appearance_section(state: AppState) -> impl Piece {
         },
     );
     section((labeled(
-        res::str::settings_accent_color(),
+        format!("● {}", res::str::settings_accent_color().format()),
         picker(
             accent,
             vec![
@@ -137,18 +119,13 @@ fn haptics_section(_state: AppState) -> impl Piece {
         },
     );
 
-    section((
-        row((
-            label(res::str::settings_haptics())
-                .font(Font::Body)
-                .grow(Dimension::Both),
-            toggle(haptics_on),
-        ))
-        .spacing(8.0),
-        label(res::str::settings_haptics_hint())
-            .font(Font::Caption)
-            .secondary(),
+    section((row((
+        label(move || format!("〰︎ {}", res::str::settings_haptics().format()))
+            .font(Font::Body)
+            .grow(Dimension::Both),
+        toggle(haptics_on),
     ))
+    .spacing(8.0),))
 }
 
 pub fn apply_startup() {
@@ -217,21 +194,35 @@ fn system_settings() -> impl Piece {
         options
     };
     section((
-        picker(theme, move || {
-            vec![
-                (0usize, res::str::auth_theme_system().format()),
-                (1, res::str::auth_theme_light().format()),
-                (2, res::str::auth_theme_dark().format()),
-            ]
-        })
-        .segmented(),
-        picker(language, languages),
+        labeled(
+            format!("☀︎ {}", res::str::auth_appearance().format()),
+            picker(theme, move || {
+                vec![
+                    (0usize, res::str::auth_theme_system().format()),
+                    (1, res::str::auth_theme_light().format()),
+                    (2, res::str::auth_theme_dark().format()),
+                ]
+            })
+            .segmented(),
+        ),
+        labeled(
+            format!("🌐 {}", res::str::auth_language().format()),
+            picker(language, languages),
+        ),
     ))
 }
 
+/// Desktop system preference commands open the same compact controls as the
+/// in-app Settings tab.
+pub fn settings_body() -> impl Piece {
+    system_settings()
+}
+
 fn logout_section(state: AppState) -> impl Piece {
-    section((button(res::str::settings_logout())
-        .action(move || crate::pages::login::auth::logout(state)),))
+    section((
+        button(move || format!("↪ {}", res::str::settings_logout().format()))
+            .action(move || crate::pages::login::auth::logout(state)),
+    ))
 }
 
 #[cfg(debug_assertions)]

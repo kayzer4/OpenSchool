@@ -3062,7 +3062,6 @@ dependencies = [
  "day-part-local-notify",
  "day-part-permissions",
  "day-piece-lottie",
- "day-piece-settings",
  "day-piece-swiftui",
  "day-piece-webview",
  "day-spec",

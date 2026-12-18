@@ -50,7 +50,7 @@ pub(super) fn pin_enabled(state: AppState) -> Signal<bool> {
 pub(super) fn pin_section(state: AppState, enabled: Signal<bool>) -> impl Piece {
     section((
         row((
-            label(res::str::settings_pin_login())
+            label(move || format!("🔐 {}", res::str::settings_pin_login().format()))
                 .font(Font::Body)
                 .grow(Dimension::Both),
             toggle(enabled),
@@ -113,7 +113,7 @@ pub(super) fn biometric_section(state: AppState, pin_enabled: Signal<bool>) -> i
             move || available,
             move || {
                 row((
-                    label(res::str::settings_biometric_login())
+                    label(move || format!("◉ {}", res::str::settings_biometric_login().format()))
                         .font(Font::Body)
                         .grow(Dimension::Both),
                     toggle(biometric_on),
