@@ -7,6 +7,20 @@ use day::prelude::*;
 
 use super::security;
 
+/// Small coloured glyph tiles keep the new Settings visual language while the
+/// actual controls remain inline.  They are deliberately 28pt rather than
+/// the large tappable group cards used by the previous navigation root.
+pub(super) fn settings_icon(glyph: &'static str, tint: u32) -> impl Piece {
+    label(glyph)
+        .font(Font::Subheadline)
+        .bold()
+        .color(Color::WHITE)
+        .frame(28.0, 28.0)
+        .align(TextAlign::Center)
+        .background(Color::hex(tint))
+        .corner_radius(7.0)
+}
+
 /// One compact native form: every setting is immediately editable.  This is
 /// intentionally not a directory of subpages, so changing language, theme or
 /// PIN does not require entering and leaving another screen.
@@ -81,8 +95,9 @@ fn appearance_section(state: AppState) -> impl Piece {
             }
         },
     );
-    section((labeled(
-        format!("● {}", res::str::settings_accent_color().format()),
+    section((row((
+        settings_icon("●", colors::PURPLE),
+        label(res::str::settings_accent_color()).grow(Dimension::Width),
         picker(
             accent,
             vec![
@@ -93,7 +108,9 @@ fn appearance_section(state: AppState) -> impl Piece {
                 (colors::RED, res::str::settings_color_red().format()),
             ],
         ),
-    ),))
+    ))
+    .align(VAlign::Center)
+    .spacing(10.0),))
 }
 
 fn accent_apply(state: AppState, hex: u32) {
@@ -120,12 +137,14 @@ fn haptics_section(_state: AppState) -> impl Piece {
     );
 
     section((row((
-        label(move || format!("〰︎ {}", res::str::settings_haptics().format()))
+        settings_icon("⌁", colors::ORANGE),
+        label(res::str::settings_haptics())
             .font(Font::Body)
             .grow(Dimension::Both),
         toggle(haptics_on),
     ))
-    .spacing(8.0),))
+    .align(VAlign::Center)
+    .spacing(10.0),))
 }
 
 pub fn apply_startup() {
@@ -194,21 +213,26 @@ fn system_settings() -> impl Piece {
         options
     };
     section((
-        labeled(
-            format!("☀︎ {}", res::str::auth_appearance().format()),
+        row((
+            settings_icon("☀", colors::ORANGE),
+            label(res::str::auth_appearance()).grow(Dimension::Width),
             picker(theme, move || {
                 vec![
                     (0usize, res::str::auth_theme_system().format()),
                     (1, res::str::auth_theme_light().format()),
                     (2, res::str::auth_theme_dark().format()),
                 ]
-            })
-            .segmented(),
-        ),
-        labeled(
-            format!("🌐 {}", res::str::auth_language().format()),
+            }),
+        ))
+        .align(VAlign::Center)
+        .spacing(10.0),
+        row((
+            settings_icon("🌐", colors::BLUE),
+            label(res::str::auth_language()).grow(Dimension::Width),
             picker(language, languages),
-        ),
+        ))
+        .align(VAlign::Center)
+        .spacing(10.0),
     ))
 }
 
@@ -219,10 +243,14 @@ pub fn settings_body() -> impl Piece {
 }
 
 fn logout_section(state: AppState) -> impl Piece {
-    section((
-        button(move || format!("↪ {}", res::str::settings_logout().format()))
+    section((row((
+        settings_icon("↪", colors::RED),
+        button(res::str::settings_logout())
+            .grow(Dimension::Width)
             .action(move || crate::pages::login::auth::logout(state)),
     ))
+    .align(VAlign::Center)
+    .spacing(10.0),))
 }
 
 #[cfg(debug_assertions)]
