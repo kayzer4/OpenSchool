@@ -30,6 +30,13 @@ mod native {
 
     pub fn install(view: &UIView, mtm: objc2::MainThreadMarker, selected: Signal<usize>, options: Vec<String>) {
         let button = UIButton::buttonWithType(UIButtonType::System, mtm);
+        // `rows::custom` puts the Day view into a UITableViewCell content
+        // view. Explicitly opting both levels into interaction prevents the
+        // table cell's passive custom-content configuration from swallowing
+        // the button's primary-menu touch.
+        view.setUserInteractionEnabled(true);
+        button.setUserInteractionEnabled(true);
+        button.setEnabled(true);
         button.setFrame(view.bounds());
         button.setAutoresizingMask(
             UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight,
@@ -63,5 +70,6 @@ mod native {
         let menu = UIMenu::menuWithTitle_children(&NSString::from_str(""), &entries, mtm);
         button.setMenu(Some(&menu));
         view.addSubview(&button);
+        view.bringSubviewToFront(&button);
     }
 }

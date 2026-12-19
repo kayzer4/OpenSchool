@@ -286,14 +286,12 @@ fn choice_row<M>(
         })
         .font(Font::Body)
         .secondary(),
-        button("")
-            .icon(Symbol::Down)
-            .icon_only()
-            .enabled(false),
+        // A static glyph rather than a disabled UIButton: a disabled native
+        // button reserves a full control-height and makes grouped rows tall.
+        label("⌄").font(Font::Body).secondary(),
     ))
     .align(VAlign::Center)
-    .spacing(8.0)
-    .height(44.0);
+    .spacing(8.0);
 
     #[cfg(feature = "uikit")]
     {
