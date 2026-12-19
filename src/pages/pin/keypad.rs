@@ -241,8 +241,11 @@ fn setup_numpad_key(context: SetupNumpadContext, key: &str) -> impl Piece {
                                     run_success_pulse(clock, &SETUP_SUCCESS_GEN);
                                     nslog::nslog("[PIN] New PIN set successfully");
                                     let setup_active = state.pin_setup_active.setter();
+                                    let tabs_revision = state.tabs_revision.setter();
+                                    let next_tabs_revision = state.tabs_revision.get().saturating_add(1);
                                     day::reactive::on_main_delayed(800, move || {
                                         setup_active.set(false);
+                                        tabs_revision.set(next_tabs_revision);
                                     });
                                 }
                                 Err(error) => {

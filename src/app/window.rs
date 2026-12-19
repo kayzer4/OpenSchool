@@ -280,6 +280,7 @@ fn settings_tab() -> impl Piece {
 
 fn render_nav_content(state: AppState, primary: bool) -> impl Piece {
     let section = state.current_section;
+    let tabs_revision = state.tabs_revision;
     crate::app::preferences::colors::apply_platform_tint(state.accent_color.get());
 
     let sel = nav(section)
@@ -307,13 +308,19 @@ fn render_nav_content(state: AppState, primary: bool) -> impl Piece {
 
     if primary {
         sel.title(move || crate::components::header::section_title(section.get()))
-            .id(day::id!(nav))
+            .id_of(move || {
+                let revision = tabs_revision.get();
+                day::id!(nav, revision)
+            })
             .background(Color::rgba(0.0, 0.0, 0.0, 0.0))
             .any()
     } else {
         sel.local()
             .title(move || crate::components::header::section_title(section.get()))
-            .id(day::id!(nav))
+            .id_of(move || {
+                let revision = tabs_revision.get();
+                day::id!(nav, revision)
+            })
             .background(Color::rgba(0.0, 0.0, 0.0, 0.0))
             .any()
     }

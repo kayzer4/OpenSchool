@@ -53,6 +53,9 @@ pub struct AppState {
     pub accent_color: Signal<u32>,
     pub current_section: Signal<crate::Section>,
     pub settings_tab: Signal<usize>,
+    /// Bumps after a full-screen PIN setup so UIKit rebuilds the native tab
+    /// bar instead of reusing a stale empty host.
+    pub tabs_revision: Signal<u64>,
 
     pub lessons: Signal<Vec<DaySchedule>>,
     pub lessons_loading: Signal<bool>,
@@ -142,6 +145,7 @@ impl Ambient for AppState {
             accent_color: Signal::new(accent),
             current_section: Signal::new(crate::Section::Diary),
             settings_tab: Signal::new(0),
+            tabs_revision: Signal::new(0),
             lessons: Signal::new(Vec::new()),
             lessons_loading: Signal::new(false),
             current_week: Signal::new(String::new()),

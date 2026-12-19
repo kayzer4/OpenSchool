@@ -116,7 +116,7 @@ fn inline_accent_row(state: AppState) -> impl Piece {
     );
     row((
         settings_icon(res::vectors::palette, colors::PURPLE),
-        label(res::str::settings_accent_color()).grow(Dimension::Width),
+        label(res::str::settings_accent_color()),
         picker(
             accent,
             vec![
@@ -126,7 +126,8 @@ fn inline_accent_row(state: AppState) -> impl Piece {
                 (colors::ORANGE, res::str::settings_color_orange().format()),
                 (colors::RED, res::str::settings_color_red().format()),
             ],
-        ),
+        )
+        .grow(Dimension::Width),
     ))
     .align(VAlign::Center)
     .spacing(10.0)
@@ -208,14 +209,15 @@ fn inline_theme_row() -> impl Piece {
     );
     row((
         settings_icon(res::vectors::sun, colors::ORANGE),
-        label(res::str::auth_appearance()).grow(Dimension::Width),
+        label(res::str::auth_appearance()),
         picker(theme, move || {
             vec![
                 (0usize, res::str::auth_theme_system().format()),
                 (1, res::str::auth_theme_light().format()),
                 (2, res::str::auth_theme_dark().format()),
             ]
-        }),
+        })
+        .grow(Dimension::Width),
     ))
     .align(VAlign::Center)
     .spacing(10.0)
@@ -249,8 +251,8 @@ fn inline_language_row() -> impl Piece {
     };
     row((
         settings_icon(res::vectors::globe, colors::BLUE),
-        label(res::str::auth_language()).grow(Dimension::Width),
-        picker(language, languages),
+        label(res::str::auth_language()),
+        picker(language, languages).grow(Dimension::Width),
     ))
     .align(VAlign::Center)
     .spacing(10.0)

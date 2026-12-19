@@ -22,6 +22,7 @@ pub fn open_setup(state: AppState) {
 
 pub fn close_setup(state: AppState) {
     state.pin_setup_active.set(false);
+    state.tabs_revision.update(|revision| *revision += 1);
 }
 
 /// Cancels a successful-PIN callback that is still waiting for its feedback
