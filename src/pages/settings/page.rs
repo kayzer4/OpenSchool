@@ -32,6 +32,7 @@ pub fn install_preferences() {
                 Group::new("inline", res::str::settings_title().format())
                     .section(
                         Section::new()
+                            .title(res::str::settings_general().format())
                             .row(rows::custom(|| inline_theme_row().any()))
                             .row(rows::custom(|| inline_language_row().any()))
                             .row(rows::custom(|| {
@@ -43,6 +44,7 @@ pub fn install_preferences() {
                     )
                     .section(
                         Section::new()
+                            .title(res::str::settings_security_feedback().format())
                             .row(rows::custom(|| inline_haptics_row().any()))
                             .row(rows::custom(|| {
                                 AppState::get_main().map_or_else(
@@ -255,14 +257,14 @@ fn inline_language_row() -> impl Piece {
 }
 
 fn inline_logout_row(state: AppState) -> impl Piece {
-    row((
-        settings_icon(res::vectors::logout, colors::RED),
-        button(res::str::settings_logout())
-            .grow(Dimension::Width)
-            .action(move || crate::pages::login::auth::logout(state)),
-    ))
-    .align(VAlign::Center)
-    .spacing(10.0)
+    label(res::str::settings_logout())
+        .color(Color::WHITE)
+        .align(TextAlign::Center)
+        .height(42.0)
+        .grow(Dimension::Width)
+        .background(Color::hex(colors::RED))
+        .corner_radius(12.0)
+        .on_tap(move || crate::pages::login::auth::logout(state))
 }
 
 #[cfg(debug_assertions)]
