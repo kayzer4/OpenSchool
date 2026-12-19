@@ -7,9 +7,8 @@ use day::prelude::*;
 
 use super::security;
 
-/// Small coloured glyph tiles keep the new Settings visual language while the
-/// actual controls remain inline.  They are deliberately 28pt rather than
-/// the large tappable group cards used by the previous navigation root.
+/// Small coloured glyph tiles use the same vocabulary as the native Showcase
+/// root rows, but the controls live in the rows rather than behind a chevron.
 pub(super) fn settings_icon(glyph: &'static str, tint: u32) -> impl Piece {
     label(glyph)
         .font(Font::Subheadline)
@@ -21,42 +20,62 @@ pub(super) fn settings_icon(glyph: &'static str, tint: u32) -> impl Piece {
         .corner_radius(7.0)
 }
 
-/// One compact native form: every setting is immediately editable.  This is
-/// intentionally not a directory of subpages, so changing language, theme or
-/// PIN does not require entering and leaving another screen.
-pub fn render() -> impl Piece {
-    let state = AppState::ambient();
-    let pin_enabled = security::pin_enabled(state);
+/// Install one Settings group. Day's UIKit settings backend recognizes one
+/// group as an inline `UITableViewStyleInsetGrouped` page: it retains build
+/// 147's rounded native cards and icons, but has no group chevrons or pushes.
+pub fn install_preferences() {
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(|| {
+        use day_piece_settings::{Group, Preferences, Section, rows};
 
-    scroll(
-        form((
-            when(
-                move || state.is_authenticated.get(),
-                move || profile_section(state).any(),
-            ),
-            system_settings().any(),
-            appearance_section(state).any(),
-            haptics_section(state).any(),
-            security::pin_section(state, pin_enabled).any(),
-            security::biometric_section(state, pin_enabled).any(),
-            dev_settings(state).any(),
-            when(
-                move || state.is_authenticated.get(),
-                move || logout_section(state).any(),
-            ),
-            spacer().frame(0.0, 12.0).any(),
-        ))
-        .padding(Insets {
-            top: 8.0,
-            leading: 0.0,
-            bottom: 12.0,
-            trailing: 0.0,
-        })
-        .grow(Dimension::Both),
-    )
-    .grow(Dimension::Both)
+        Preferences::new()
+            .title(res::str::settings_title().format())
+            .group(
+                Group::new("inline", res::str::settings_title().format())
+                    .section(
+                        Section::new()
+                            .row(rows::custom(|| inline_theme_row().any()))
+                            .row(rows::custom(|| inline_language_row().any()))
+                            .row(rows::custom(|| {
+                                AppState::get_main().map_or_else(
+                                    || spacer().height(0.0).any(),
+                                    |state| inline_accent_row(state).any(),
+                                )
+                            })),
+                    )
+                    .section(
+                        Section::new()
+                            .row(rows::custom(|| inline_haptics_row().any()))
+                            .row(rows::custom(|| {
+                                AppState::get_main().map_or_else(
+                                    || spacer().height(0.0).any(),
+                                    |state| security::inline_pin_row(state).any(),
+                                )
+                            }))
+                            .row(rows::custom(|| {
+                                AppState::get_main().map_or_else(
+                                    || spacer().height(0.0).any(),
+                                    |state| security::inline_biometric_row(state).any(),
+                                )
+                            })),
+                    )
+                    .section(Section::new().row(rows::custom(|| {
+                        AppState::get_main().map_or_else(
+                            || spacer().height(0.0).any(),
+                            |state| inline_logout_row(state).any(),
+                        )
+                    }))),
+            )
+            .install();
+    });
 }
 
+pub fn render() -> AnyPiece {
+    install_preferences();
+    day_piece_settings::page()
+}
+
+#[allow(dead_code)]
 fn profile_section(state: AppState) -> impl Piece {
     section((
         label(move || state.full_name.get())
@@ -85,7 +104,7 @@ fn profile_section(state: AppState) -> impl Piece {
     ))
 }
 
-fn appearance_section(state: AppState) -> impl Piece {
+fn inline_accent_row(state: AppState) -> impl Piece {
     let accent = Signal::new(state.accent_color.get());
     day::reactive::watch(
         move || accent.get(),
@@ -95,7 +114,7 @@ fn appearance_section(state: AppState) -> impl Piece {
             }
         },
     );
-    section((row((
+    row((
         settings_icon("●", colors::PURPLE),
         label(res::str::settings_accent_color()).grow(Dimension::Width),
         picker(
@@ -110,7 +129,7 @@ fn appearance_section(state: AppState) -> impl Piece {
         ),
     ))
     .align(VAlign::Center)
-    .spacing(10.0),))
+    .spacing(10.0)
 }
 
 fn accent_apply(state: AppState, hex: u32) {
@@ -125,7 +144,7 @@ fn accent_commit(state: AppState, hex: u32) {
     haptics::tick();
 }
 
-fn haptics_section(_state: AppState) -> impl Piece {
+fn inline_haptics_row() -> impl Piece {
     let haptics_on = Signal::new(haptics::is_enabled());
     day::reactive::watch(
         move || haptics_on.get(),
@@ -136,7 +155,7 @@ fn haptics_section(_state: AppState) -> impl Piece {
         },
     );
 
-    section((row((
+    row((
         settings_icon("⌁", colors::ORANGE),
         label(res::str::settings_haptics())
             .font(Font::Body)
@@ -144,7 +163,7 @@ fn haptics_section(_state: AppState) -> impl Piece {
         toggle(haptics_on),
     ))
     .align(VAlign::Center)
-    .spacing(10.0),))
+    .spacing(10.0)
 }
 
 pub fn apply_startup() {
@@ -163,13 +182,12 @@ pub fn apply_startup() {
     }
 }
 
-fn system_settings() -> impl Piece {
+fn inline_theme_row() -> impl Piece {
     let theme = Signal::new(match day::prefs::get(crate::THEME_KEY).as_deref() {
         Some("light") => 1usize,
         Some("dark") => 2,
         _ => 0,
     });
-    let language = Signal::new(day::prefs::get(crate::LOCALE_KEY).unwrap_or_default());
     day::reactive::watch(
         move || theme.get(),
         move |value, old| {
@@ -188,6 +206,23 @@ fn system_settings() -> impl Piece {
             });
         },
     );
+    row((
+        settings_icon("☀", colors::ORANGE),
+        label(res::str::auth_appearance()).grow(Dimension::Width),
+        picker(theme, move || {
+            vec![
+                (0usize, res::str::auth_theme_system().format()),
+                (1, res::str::auth_theme_light().format()),
+                (2, res::str::auth_theme_dark().format()),
+            ]
+        }),
+    ))
+    .align(VAlign::Center)
+    .spacing(10.0)
+}
+
+fn inline_language_row() -> impl Piece {
+    let language = Signal::new(day::prefs::get(crate::LOCALE_KEY).unwrap_or_default());
     day::reactive::watch(
         move || language.get(),
         move |value, old| {
@@ -212,48 +247,28 @@ fn system_settings() -> impl Piece {
         );
         options
     };
-    section((
-        row((
-            settings_icon("☀", colors::ORANGE),
-            label(res::str::auth_appearance()).grow(Dimension::Width),
-            picker(theme, move || {
-                vec![
-                    (0usize, res::str::auth_theme_system().format()),
-                    (1, res::str::auth_theme_light().format()),
-                    (2, res::str::auth_theme_dark().format()),
-                ]
-            }),
-        ))
-        .align(VAlign::Center)
-        .spacing(10.0),
-        row((
-            settings_icon("🌐", colors::BLUE),
-            label(res::str::auth_language()).grow(Dimension::Width),
-            picker(language, languages),
-        ))
-        .align(VAlign::Center)
-        .spacing(10.0),
+    row((
+        settings_icon("◎", colors::BLUE),
+        label(res::str::auth_language()).grow(Dimension::Width),
+        picker(language, languages),
     ))
+    .align(VAlign::Center)
+    .spacing(10.0)
 }
 
-/// Desktop system preference commands open the same compact controls as the
-/// in-app Settings tab.
-pub fn settings_body() -> impl Piece {
-    system_settings()
-}
-
-fn logout_section(state: AppState) -> impl Piece {
-    section((row((
+fn inline_logout_row(state: AppState) -> impl Piece {
+    row((
         settings_icon("↪", colors::RED),
         button(res::str::settings_logout())
             .grow(Dimension::Width)
             .action(move || crate::pages::login::auth::logout(state)),
     ))
     .align(VAlign::Center)
-    .spacing(10.0),))
+    .spacing(10.0)
 }
 
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 fn dev_settings(state: AppState) -> impl Piece {
     let copy_msg = Signal::new(String::new());
     let log_count = Signal::new(nslog::get_logs().lines().count());
@@ -334,6 +349,7 @@ fn dev_settings(state: AppState) -> impl Piece {
 }
 
 #[cfg(not(debug_assertions))]
+#[allow(dead_code)]
 fn dev_settings(_state: AppState) -> impl Piece {
     column((section((
         label(res::str::settings_about()).font(Font::Headline),

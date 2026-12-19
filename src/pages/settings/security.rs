@@ -47,13 +47,12 @@ pub(super) fn pin_enabled(state: AppState) -> Signal<bool> {
     enabled
 }
 
-pub(super) fn pin_section(state: AppState, enabled: Signal<bool>) -> impl Piece {
-    section((
+pub(super) fn inline_pin_row(state: AppState) -> impl Piece {
+    let enabled = pin_enabled(state);
+    column((
         row((
             super::page::settings_icon("⌑", colors::PURPLE),
-            label(res::str::settings_pin_login())
-                .font(Font::Body)
-                .grow(Dimension::Both),
+            label(res::str::settings_pin_login()).grow(Dimension::Both),
             toggle(enabled),
         ))
         .align(VAlign::Center)
@@ -74,9 +73,11 @@ pub(super) fn pin_section(state: AppState, enabled: Signal<bool>) -> impl Piece 
             },
         ),
     ))
+    .spacing(6.0)
 }
 
-pub(super) fn biometric_section(state: AppState, pin_enabled: Signal<bool>) -> impl Piece {
+pub(super) fn inline_biometric_row(state: AppState) -> impl Piece {
+    let pin_enabled = pin_enabled(state);
     let available = biometric::is_available();
     let biometric_on = Signal::new(biometric::is_enabled());
     let notices = crate::components::notice::presenter(state);
@@ -110,15 +111,13 @@ pub(super) fn biometric_section(state: AppState, pin_enabled: Signal<bool>) -> i
         },
     );
 
-    section((
+    column((
         when(
             move || available,
             move || {
                 row((
                     super::page::settings_icon("◉", colors::BLUE),
-                    label(res::str::settings_biometric_login())
-                        .font(Font::Body)
-                        .grow(Dimension::Both),
+                    label(res::str::settings_biometric_login()).grow(Dimension::Both),
                     toggle(biometric_on),
                 ))
                 .align(VAlign::Center)
@@ -143,4 +142,5 @@ pub(super) fn biometric_section(state: AppState, pin_enabled: Signal<bool>) -> i
             },
         ),
     ))
+    .spacing(4.0)
 }
