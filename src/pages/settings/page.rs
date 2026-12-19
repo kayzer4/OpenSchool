@@ -296,7 +296,29 @@ fn choice_row<M>(
 
     #[cfg(feature = "uikit")]
     {
-        crate::ios::settings_picker::attach(content, selected, options)
+        use day_uikit::UiKitExt;
+        use objc2_ui_kit::{UIButton, UIColor, UIControlState};
+
+        // Keep the actual Day picker as the top managed child. Unlike a
+        // manually-added UIKit overlay it participates in the settings
+        // table's responder chain, so the native menu reliably opens from
+        // any point in the row. Its title is transparent; our row owns the
+        // visible value and chevron.
+        content
+            .overlay(
+                picker(selected, options.into_iter().enumerate().collect::<Vec<_>>())
+                    .grow(Dimension::Both)
+                    .uikit(|view, _class, _mtm| {
+                        if let Some(button) = view.downcast_ref::<UIButton>() {
+                            button.setTitleColor_forState(
+                                Some(&UIColor::clearColor()),
+                                UIControlState::Normal,
+                            );
+                            unsafe { button.setTintColor(Some(&UIColor::clearColor())) };
+                        }
+                    }),
+            )
+            .any()
     }
     #[cfg(not(feature = "uikit"))]
     {
