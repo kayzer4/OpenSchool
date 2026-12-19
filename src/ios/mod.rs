@@ -20,6 +20,8 @@ pub mod nav_scroll_edge;
 pub mod nslog;
 #[allow(dead_code)]
 pub mod pin;
+#[cfg(feature = "uikit")]
+pub mod settings_picker;
 
 pub(crate) mod drag;
 pub(crate) mod viewport;

@@ -59,12 +59,13 @@ pub fn install_preferences() {
                                 )
                             })),
                     )
-                    .section(Section::new().row(rows::custom(|| {
-                        AppState::get_main().map_or_else(
-                            || spacer().height(0.0).any(),
-                            |state| inline_logout_row(state).any(),
-                        )
-                    }))),
+                    .section(Section::new().row(
+                        rows::action(res::str::settings_logout(), || {
+                            AppState::get_main()
+                                .map(|state| crate::pages::login::auth::logout(state));
+                        })
+                        .destructive(),
+                    )),
             )
             .install();
     });
@@ -105,32 +106,35 @@ fn profile_section(state: AppState) -> impl Piece {
 }
 
 fn inline_accent_row(state: AppState) -> impl Piece {
-    let accent = Signal::new(state.accent_color.get());
+    let values = [
+        (colors::BLUE, res::str::settings_color_blue().format()),
+        (colors::GREEN, res::str::settings_color_green().format()),
+        (colors::PURPLE, res::str::settings_color_purple().format()),
+        (colors::ORANGE, res::str::settings_color_orange().format()),
+        (colors::RED, res::str::settings_color_red().format()),
+    ];
+    let selected = Signal::new(
+        values
+            .iter()
+            .position(|(hex, _)| *hex == state.accent_color.get())
+            .unwrap_or(0),
+    );
+    let commit_values = values.clone();
     day::reactive::watch(
-        move || accent.get(),
-        move |value, old| {
-            if old.is_some() && old != Some(value) {
-                accent_commit(state, *value);
+        move || selected.get(),
+        move |index, old| {
+            if old.is_some() {
+                accent_commit(state, commit_values[*index].0);
             }
         },
     );
-    row((
-        settings_icon(res::vectors::palette, colors::PURPLE),
-        label(res::str::settings_accent_color()),
-        picker(
-            accent,
-            vec![
-                (colors::BLUE, res::str::settings_color_blue().format()),
-                (colors::GREEN, res::str::settings_color_green().format()),
-                (colors::PURPLE, res::str::settings_color_purple().format()),
-                (colors::ORANGE, res::str::settings_color_orange().format()),
-                (colors::RED, res::str::settings_color_red().format()),
-            ],
-        )
-        .grow(Dimension::Width),
-    ))
-    .align(VAlign::Center)
-    .spacing(10.0)
+    choice_row(
+        res::vectors::palette,
+        colors::PURPLE,
+        res::str::settings_accent_color(),
+        selected,
+        values.into_iter().map(|(_, title)| title).collect(),
+    )
 }
 
 fn accent_apply(state: AppState, hex: u32) {
@@ -207,30 +211,41 @@ fn inline_theme_row() -> impl Piece {
             });
         },
     );
-    row((
-        settings_icon(res::vectors::sun, colors::ORANGE),
-        label(res::str::auth_appearance()),
-        picker(theme, move || {
-            vec![
-                (0usize, res::str::auth_theme_system().format()),
-                (1, res::str::auth_theme_light().format()),
-                (2, res::str::auth_theme_dark().format()),
-            ]
-        })
-        .grow(Dimension::Width),
-    ))
-    .align(VAlign::Center)
-    .spacing(10.0)
+    choice_row(
+        res::vectors::sun,
+        colors::ORANGE,
+        res::str::auth_appearance(),
+        theme,
+        vec![
+            res::str::auth_theme_system().format(),
+            res::str::auth_theme_light().format(),
+            res::str::auth_theme_dark().format(),
+        ],
+    )
 }
 
 fn inline_language_row() -> impl Piece {
-    let language = Signal::new(day::prefs::get(crate::LOCALE_KEY).unwrap_or_default());
+    let mut values = vec![(String::new(), res::str::auth_theme_system().format())];
+    values.extend(
+        res::locales::ALL
+            .iter()
+            .map(|(tag, name)| (tag.to_string(), name.to_string())),
+    );
+    let stored = day::prefs::get(crate::LOCALE_KEY).unwrap_or_default();
+    let language = Signal::new(
+        values
+            .iter()
+            .position(|(tag, _)| *tag == stored)
+            .unwrap_or(0),
+    );
+    let locale_values = values.clone();
     day::reactive::watch(
         move || language.get(),
-        move |value, old| {
+        move |index, old| {
             if old.is_none() {
                 return;
             }
+            let value = &locale_values[*index].0;
             day::prefs::set(crate::LOCALE_KEY, value);
             let locale = if value.is_empty() {
                 crate::app::preferences::locale::system_locale()
@@ -240,33 +255,60 @@ fn inline_language_row() -> impl Piece {
             set_locale(&locale);
         },
     );
-    let languages = move || {
-        let mut options = vec![(String::new(), res::str::auth_theme_system().format())];
-        options.extend(
-            res::locales::ALL
-                .iter()
-                .map(|(tag, name)| (tag.to_string(), name.to_string())),
-        );
-        options
-    };
-    row((
-        settings_icon(res::vectors::globe, colors::BLUE),
-        label(res::str::auth_language()),
-        picker(language, languages).grow(Dimension::Width),
-    ))
-    .align(VAlign::Center)
-    .spacing(10.0)
+    choice_row(
+        res::vectors::globe,
+        colors::BLUE,
+        res::str::auth_language(),
+        language,
+        values.into_iter().map(|(_, name)| name).collect(),
+    )
 }
 
-fn inline_logout_row(state: AppState) -> impl Piece {
-    label(res::str::settings_logout())
-        .color(Color::WHITE)
-        .align(TextAlign::Center)
-        .height(42.0)
+/// A choice reads like a compact Telegram setting: the whole row is one
+/// touch target, the selected value is quiet, and the down-chevron explains
+/// that it opens a native menu rather than a separate settings page.
+fn choice_row<M>(
+    icon: VectorName,
+    tint: u32,
+    title: impl IntoText<M>,
+    selected: Signal<usize>,
+    options: Vec<String>,
+) -> AnyPiece {
+    let display_options = options.clone();
+    let content = row((
+        settings_icon(icon, tint),
+        label(title).grow(Dimension::Width),
+        label(move || {
+            display_options
+                .get(selected.get())
+                .cloned()
+                .unwrap_or_default()
+        })
+        .font(Font::Body)
+        .secondary(),
+        button("")
+            .icon(Symbol::Down)
+            .icon_only()
+            .enabled(false),
+    ))
+    .align(VAlign::Center)
+    .spacing(8.0)
+    .height(44.0);
+
+    #[cfg(feature = "uikit")]
+    {
+        crate::ios::settings_picker::attach(content, selected, options)
+    }
+    #[cfg(not(feature = "uikit"))]
+    {
+        // Desktop keeps a real selector instead of a presentation-only row.
+        row((
+            content,
+            picker(selected, options.into_iter().enumerate().collect::<Vec<_>>()),
+        ))
         .grow(Dimension::Width)
-        .background(Color::hex(colors::RED))
-        .corner_radius(12.0)
-        .on_tap(move || crate::pages::login::auth::logout(state))
+        .any()
+    }
 }
 
 #[cfg(debug_assertions)]
