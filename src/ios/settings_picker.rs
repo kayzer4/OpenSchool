@@ -11,9 +11,6 @@ pub fn attach(piece: impl Piece, selected: Signal<usize>, options: Vec<String>) 
     use day_uikit::UiKitExt;
 
     piece
-        // Recreate the native menu when its checkmark changes. UIKit menus
-        // are snapshots, so updating an existing UIAction is not enough.
-        .id_of(move || day::id!(settings_picker, selected.get()))
         .uikit(move |view, _class, mtm| native::install(view, mtm, selected, options))
         .any()
 }
@@ -44,15 +41,38 @@ mod native {
         button.setShowsMenuAsPrimaryAction(true);
         button.setTitle_forState(None, UIControlState::Normal);
 
+        button.setMenu(Some(&menu(mtm, selected, &options)));
+        view.addSubview(&button);
+        view.bringSubviewToFront(&button);
+
+        // A UIMenu is a snapshot. Refresh only that snapshot when the choice
+        // changes; rebuilding the entire Day row caused its icon and title to
+        // jump during menu dismissal.
+        let menu_button = objc2::rc::Weak::new(&*button);
+        day::reactive::watch(
+            move || selected.get(),
+            move |_choice, old| {
+                if old.is_some() && let Some(button) = menu_button.load() {
+                    button.setMenu(Some(&menu(mtm, selected, &options)));
+                }
+            },
+        );
+    }
+
+    fn menu(
+        mtm: objc2::MainThreadMarker,
+        selected: Signal<usize>,
+        options: &[String],
+    ) -> Retained<UIMenu> {
         let mut entries = Vec::with_capacity(options.len());
-        for (index, title) in options.into_iter().enumerate() {
+        for (index, title) in options.iter().enumerate() {
             let selection = selected;
             let handler = RcBlock::new(move |_action: core::ptr::NonNull<objc2_ui_kit::UIAction>| {
                 selection.set(index);
             });
             let action = unsafe {
                 objc2_ui_kit::UIAction::actionWithTitle_image_identifier_handler(
-                    &NSString::from_str(&title),
+                    &NSString::from_str(title),
                     None,
                     None,
                     RcBlock::as_ptr(&handler),
@@ -67,9 +87,6 @@ mod native {
             ));
         }
         let entries = NSArray::from_retained_slice(&entries);
-        let menu = UIMenu::menuWithTitle_children(&NSString::from_str(""), &entries, mtm);
-        button.setMenu(Some(&menu));
-        view.addSubview(&button);
-        view.bringSubviewToFront(&button);
+        UIMenu::menuWithTitle_children(&NSString::from_str(""), &entries, mtm)
     }
 }

@@ -265,7 +265,7 @@ fn inline_language_row() -> impl Piece {
 }
 
 /// A choice reads like a compact Telegram setting: the whole row is one
-/// touch target, the selected value is quiet, and the down-chevron explains
+/// touch target, the selected value is quiet, and the trailing chevron explains
 /// that it opens a native menu rather than a separate settings page.
 fn choice_row<M>(
     icon: VectorName,
@@ -288,10 +288,11 @@ fn choice_row<M>(
         .secondary(),
         // A static glyph rather than a disabled UIButton: a disabled native
         // button reserves a full control-height and makes grouped rows tall.
-        label("⌄").font(Font::Body).secondary(),
+        label("›").font(Font::Body).secondary(),
     ))
     .align(VAlign::Center)
-    .spacing(8.0);
+    .spacing(8.0)
+    .grow(Dimension::Width);
 
     #[cfg(feature = "uikit")]
     {
