@@ -31,7 +31,6 @@ pub fn root() -> impl Piece {
         nslog::nslog(&format!("[init] First launch — system locale: {sys}"));
     }
     crate::pages::settings::apply_startup();
-    crate::pages::settings::install_preferences();
     crate::app::preferences::colors::init_accent();
     crate::app::preferences::colors::apply_platform_tint(
         crate::app::preferences::colors::accent_hex(),
@@ -44,6 +43,7 @@ pub fn root() -> impl Piece {
     crate::ios::modal::install_presentation_hook();
     crate::ios::keyboard::init();
     crate::ios::layout_diag::init();
+    day::register_preferences(crate::pages::settings::settings_body);
     window_shell(true)
 }
 
@@ -275,10 +275,12 @@ fn teachers_tab() -> impl Piece {
 }
 
 fn settings_tab() -> impl Piece {
-    // The Showcase settings piece owns its native navigation title and
-    // grouped-list chrome. Wrapping it in the app header creates a second
-    // title/navigation layer on UIKit.
-    crate::pages::settings::render()
+    let path = Signal::new(Vec::<String>::new());
+    crate::components::header::page(
+        res::str::settings_title(),
+        path,
+        crate::pages::settings::render(),
+    )
 }
 
 fn render_nav_content(state: AppState, primary: bool) -> impl Piece {

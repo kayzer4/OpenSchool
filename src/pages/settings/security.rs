@@ -50,12 +50,14 @@ pub(super) fn pin_enabled(state: AppState) -> Signal<bool> {
 pub(super) fn pin_section(state: AppState, enabled: Signal<bool>) -> impl Piece {
     section((
         row((
+            super::page::settings_icon("⌑", colors::PURPLE),
             label(res::str::settings_pin_login())
                 .font(Font::Body)
                 .grow(Dimension::Both),
             toggle(enabled),
         ))
-        .spacing(8.0),
+        .align(VAlign::Center)
+        .spacing(10.0),
         when(
             move || enabled.get(),
             move || {
@@ -113,12 +115,14 @@ pub(super) fn biometric_section(state: AppState, pin_enabled: Signal<bool>) -> i
             move || available,
             move || {
                 row((
+                    super::page::settings_icon("◉", colors::BLUE),
                     label(res::str::settings_biometric_login())
                         .font(Font::Body)
                         .grow(Dimension::Both),
                     toggle(biometric_on),
                 ))
-                .spacing(8.0)
+                .align(VAlign::Center)
+                .spacing(10.0)
             },
         ),
         when(

@@ -12,17 +12,15 @@ default = ["mock"]
 appkit = [
     "day/appkit",
     "day-piece-lottie/appkit",
-    "day-piece-settings/appkit",
     "day-piece-swiftui/appkit",
     "day-piece-webview/appkit",
     "tls-rustls",
 ]
-gtk = ["day/gtk", "day-piece-lottie/gtk", "day-piece-webview/gtk", "day-piece-settings/gtk", "tls-rustls"]
-qt = ["day/qt", "day-piece-lottie/qt", "day-piece-webview/qt", "day-piece-settings/qt", "tls-rustls"]
+gtk = ["day/gtk", "day-piece-lottie/gtk", "day-piece-webview/gtk", "tls-rustls"]
+qt = ["day/qt", "day-piece-lottie/qt", "day-piece-webview/qt", "tls-rustls"]
 uikit = [
     "day/uikit",
     "day-piece-lottie/uikit",
-    "day-piece-settings/uikit",
     "day-piece-swiftui/uikit",
     "tls-native",
     "dep:day-uikit",
@@ -37,9 +35,9 @@ uikit = [
     "dep:objc2-local-authentication",
 ]
 mdc = ["material"]
-material = ["day/material", "day-piece-lottie/material", "day-piece-settings/material", "tls-rustls"]
-xaml = ["day/xaml", "day-piece-lottie/xaml", "day-piece-webview/xaml", "day-piece-settings/xaml", "tls-rustls"]
-arkui = ["day/arkui", "day-piece-lottie/arkui", "day-piece-webview/arkui", "day-piece-settings/arkui", "tls-rustls"]
+material = ["day/material", "day-piece-lottie/material", "tls-rustls"]
+xaml = ["day/xaml", "day-piece-lottie/xaml", "day-piece-webview/xaml", "tls-rustls"]
+arkui = ["day/arkui", "day-piece-lottie/arkui", "day-piece-webview/arkui", "tls-rustls"]
 dom = [
     "day/dom",
     "day-piece-lottie/dom",
@@ -47,7 +45,7 @@ dom = [
     "tls-rustls",
     "web-entropy",
 ]
-mock = ["day/mock", "day-piece-settings/mock", "tls-rustls"]
+mock = ["day/mock", "tls-rustls"]
 tls-rustls = ["reqwest/rustls-tls", "openschool-api/tls-rustls"]
 tls-native = ["reqwest/native-tls", "openschool-api/tls-native"]
 web-entropy = ["dep:getrandom", "dep:getrandom_02"]
@@ -66,7 +64,6 @@ day = { package = "day-app", version = "=0.7.1", features = ["model"] }
 day-piece-lottie = "=0.5.2"
 # Lottie 0.5.x declares a broad 0.* range but needs the matching 0.5 webview API.
 day-piece-webview = { version = "=0.5.1", optional = true }
-day-piece-settings = "=0.7.1"
 day-piece-swiftui = "=0.7.1"
 day-part-clipboard = "=0.7.1"
 day-part-biometrics = "=0.7.1"
