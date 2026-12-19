@@ -33,6 +33,10 @@ pub fn toolbar(state: AppState) -> Vec<ToolbarEntry> {
         ]
     } else if state.pin_lock_active.get() {
         Vec::new()
+    } else if state.current_section.get() == Section::Settings {
+        // Settings owns its own grouped navigation surface; the connection
+        // status action would otherwise float above the settings title.
+        Vec::new()
     } else if state.is_authenticated.get() {
         super::connection_status::toolbar(state)
     } else {

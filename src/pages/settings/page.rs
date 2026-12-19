@@ -9,13 +9,11 @@ use super::security;
 
 /// Small coloured glyph tiles use the same vocabulary as the native Showcase
 /// root rows, but the controls live in the rows rather than behind a chevron.
-pub(super) fn settings_icon(glyph: &'static str, tint: u32) -> impl Piece {
-    label(glyph)
-        .font(Font::Subheadline)
-        .bold()
-        .color(Color::WHITE)
-        .frame(28.0, 28.0)
-        .align(TextAlign::Center)
+pub(super) fn settings_icon(icon: VectorName, tint: u32) -> impl Piece {
+    vector(icon)
+        .tint(Color::WHITE)
+        .frame(18.0, 18.0)
+        .padding(5.0)
         .background(Color::hex(tint))
         .corner_radius(7.0)
 }
@@ -115,7 +113,7 @@ fn inline_accent_row(state: AppState) -> impl Piece {
         },
     );
     row((
-        settings_icon("●", colors::PURPLE),
+        settings_icon(res::vectors::palette, colors::PURPLE),
         label(res::str::settings_accent_color()).grow(Dimension::Width),
         picker(
             accent,
@@ -156,7 +154,7 @@ fn inline_haptics_row() -> impl Piece {
     );
 
     row((
-        settings_icon("⌁", colors::ORANGE),
+        settings_icon(res::vectors::vibration, colors::ORANGE),
         label(res::str::settings_haptics())
             .font(Font::Body)
             .grow(Dimension::Both),
@@ -207,7 +205,7 @@ fn inline_theme_row() -> impl Piece {
         },
     );
     row((
-        settings_icon("☀", colors::ORANGE),
+        settings_icon(res::vectors::sun, colors::ORANGE),
         label(res::str::auth_appearance()).grow(Dimension::Width),
         picker(theme, move || {
             vec![
@@ -248,7 +246,7 @@ fn inline_language_row() -> impl Piece {
         options
     };
     row((
-        settings_icon("◎", colors::BLUE),
+        settings_icon(res::vectors::globe, colors::BLUE),
         label(res::str::auth_language()).grow(Dimension::Width),
         picker(language, languages),
     ))
@@ -258,7 +256,7 @@ fn inline_language_row() -> impl Piece {
 
 fn inline_logout_row(state: AppState) -> impl Piece {
     row((
-        settings_icon("↪", colors::RED),
+        settings_icon(res::vectors::logout, colors::RED),
         button(res::str::settings_logout())
             .grow(Dimension::Width)
             .action(move || crate::pages::login::auth::logout(state)),
