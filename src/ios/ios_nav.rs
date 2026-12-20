@@ -3,7 +3,7 @@ pub mod ios_impl {
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2_foundation::{NSArray, NSString};
-    use objc2_ui_kit::{UIImage, UINavigationBar, UINavigationController, UITabBar, UITableView, UIView, UIViewController};
+    use objc2_ui_kit::{UIImage, UILabel, UINavigationBar, UINavigationController, UITabBar, UITableView, UIView, UIViewController};
 
     pub fn install_auth_menu_icons() {
         use std::sync::{Once, atomic::Ordering};
@@ -139,6 +139,7 @@ pub mod ios_impl {
             // Reload the native table itself so section header text is asked
             // from the updated localized data source.
             table.reloadData();
+            refresh_settings_labels(view);
         }
         if let Some(tab_bar) = view.downcast_ref::<UITabBar>() {
             // Day's tab controller keeps these native items alive when the
@@ -175,6 +176,32 @@ pub mod ios_impl {
         }
         for child in view.subviews().iter() {
             refresh_settings_view(&child);
+        }
+    }
+
+    fn refresh_settings_labels(view: &UIView) {
+        if let Some(label) = view.downcast_ref::<UILabel>()
+            && let Some(text) = label.text()
+        {
+            let key = match text.to_string().as_str() {
+                "Settings" | "Настройки" | "Налады" => Some("title"),
+                "General" | "Основные" | "Асноўныя" => Some("general"),
+                "Security" | "Безопасность" | "Бяспека" => Some("security"),
+                _ => None,
+            };
+            if let Some(key) = key {
+                let value = match key {
+                    "title" => crate::res::str::settings_title().format(),
+                    "general" => crate::res::str::settings_general().format(),
+                    "security" => crate::res::str::settings_security().format(),
+                    _ => return,
+                };
+                let value = NSString::from_str(&value);
+                label.setText(Some(&value));
+            }
+        }
+        for child in view.subviews().iter() {
+            refresh_settings_labels(&child);
         }
     }
 
