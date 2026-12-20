@@ -126,24 +126,20 @@ pub fn try_refresh_token() -> Option<String> {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let old_refresh = secure::load(REFRESH_KEY)?;
-        let remembering = secure::load(REMEMBER_KEY).as_deref() == Some("true");
-        let remembered_login = if remembering {
-            match (secure::load(USERNAME_KEY), secure::load(PASSWORD_KEY)) {
-                (Some(username), Some(password))
-                    if !username.is_empty() && !password.is_empty() =>
-                {
-                    Some((username, password))
-                }
-                _ => {
-                    nslog::nslog(
-                        "[Auth] session recovery unavailable: stored login credentials missing",
-                    );
-                    None
-                }
+        // The credentials are only written when “remember login” is enabled
+        // and are deleted when it is disabled. Trust their presence rather
+        // than a separate flag: older builds could leave that flag stale
+        // after a successful login, which prevented recovery entirely.
+        let remembered_login = match (secure::load(USERNAME_KEY), secure::load(PASSWORD_KEY)) {
+            (Some(username), Some(password)) if !username.is_empty() && !password.is_empty() => {
+                Some((username, password))
             }
-        } else {
-            nslog::nslog("[Auth] session recovery unavailable: remember login is disabled");
-            None
+            _ => {
+                nslog::nslog(
+                    "[Auth] session recovery unavailable: stored login credentials missing",
+                );
+                None
+            }
         };
         let access_expired = secure::load(TOKEN_KEY)
             .as_deref()

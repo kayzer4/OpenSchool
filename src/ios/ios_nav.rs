@@ -70,20 +70,22 @@ pub mod ios_impl {
 
     pub fn bind_auth_page_title(view: &UIView, title: fn() -> String) {
         let weak = objc2::rc::Weak::new(view);
+        let update = move || {
+            let Some(view) = weak.load() else { return };
+            let mut responder = view.nextResponder();
+            while let Some(current) = responder {
+                if let Some(vc) = current.downcast_ref::<UIViewController>() {
+                    vc.navigationItem()
+                        .setTitle(Some(&NSString::from_str(&title())));
+                    break;
+                }
+                responder = current.nextResponder();
+            }
+        };
+        update();
         day::reactive::watch(
             move || day::locale().get(),
-            move |_, _| {
-                let Some(view) = weak.load() else { return };
-                let mut responder = view.nextResponder();
-                while let Some(current) = responder {
-                    if let Some(vc) = current.downcast_ref::<UIViewController>() {
-                        vc.navigationItem()
-                            .setTitle(Some(&NSString::from_str(&title())));
-                        break;
-                    }
-                    responder = current.nextResponder();
-                }
-            },
+            move |_, _| update(),
         );
     }
 }
