@@ -3,7 +3,7 @@ pub mod ios_impl {
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2_foundation::{NSArray, NSString};
-    use objc2_ui_kit::{UIImage, UILabel, UINavigationBar, UINavigationController, UITabBar, UITableView, UIView, UIViewController};
+    use objc2_ui_kit::{UIImage, UILabel, UINavigationBar, UINavigationController, UITabBar, UITableView, UIView, UIViewController, UIWindowScene};
 
     pub fn install_auth_menu_icons() {
         use std::sync::{Once, atomic::Ordering};
@@ -127,19 +127,14 @@ pub mod ios_impl {
     pub fn refresh_settings_navigation() {
         let Some(mtm) = MainThreadMarker::new() else { return };
         let app = objc2_ui_kit::UIApplication::sharedApplication(mtm);
-        let scenes: Option<objc2::rc::Retained<objc2_foundation::NSArray<objc2::runtime::AnyObject>>> =
-            unsafe { objc2::msg_send![&*app, connectedScenes] };
-        if let Some(scenes) = scenes {
-            for scene in scenes.iter() {
-                let windows: Option<objc2::rc::Retained<objc2_foundation::NSArray<objc2::runtime::AnyObject>>> =
-                    unsafe { objc2::msg_send![&*scene, windows] };
-                if let Some(windows) = windows {
-                    for window in windows.iter() {
-                        if let Some(view) = window.downcast_ref::<UIView>() {
-                            refresh_settings_view(view);
-                        }
-                    }
-                }
+        let scenes = app.connectedScenes();
+        for scene in scenes.iter() {
+            let Some(scene) = scene.downcast_ref::<UIWindowScene>() else {
+                continue;
+            };
+            let windows = scene.windows();
+            for window in windows.iter() {
+                refresh_settings_view(&window);
             }
         }
     }
