@@ -134,6 +134,12 @@ pub mod ios_impl {
     }
 
     fn refresh_settings_view(view: &UIView) {
+        if let Some(table) = view.downcast_ref::<UITableView>() {
+            // The Settings tab is not always embedded in a navigation bar.
+            // Reload the native table itself so section header text is asked
+            // from the updated localized data source.
+            table.reloadData();
+        }
         if let Some(tab_bar) = view.downcast_ref::<UITabBar>() {
             // Day's tab controller keeps these native items alive when the
             // declarative tree is rebuilt. Update the Settings item itself.
