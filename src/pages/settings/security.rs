@@ -65,7 +65,7 @@ pub(super) fn inline_pin_row(state: AppState) -> impl Piece {
                         .font(Font::Caption)
                         .secondary()
                         .grow(Dimension::Both),
-                    button(res::str::settings_change()).action(move || {
+                    button(move || res::str::settings_change().format()).action(move || {
                         crate::app::preferences::haptics::tick();
                         crate::pages::pin::open_setup(state);
                     }),

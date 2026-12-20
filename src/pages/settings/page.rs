@@ -116,17 +116,11 @@ fn profile_section(state: AppState) -> impl Piece {
 }
 
 fn accent_detail_row(state: AppState) -> impl Piece {
-    let values = [
-        (colors::BLUE, res::str::settings_color_blue().format()),
-        (colors::GREEN, res::str::settings_color_green().format()),
-        (colors::PURPLE, res::str::settings_color_purple().format()),
-        (colors::ORANGE, res::str::settings_color_orange().format()),
-        (colors::RED, res::str::settings_color_red().format()),
-    ];
+    let values = [colors::BLUE, colors::GREEN, colors::PURPLE, colors::ORANGE, colors::RED];
     let selected = Signal::new(
         values
             .iter()
-            .position(|(hex, _)| *hex == state.accent_color.get())
+            .position(|hex| *hex == state.accent_color.get())
             .unwrap_or(0),
     );
     let commit_values = values.clone();
@@ -134,11 +128,22 @@ fn accent_detail_row(state: AppState) -> impl Piece {
         move || selected.get(),
         move |index, old| {
             if old.is_some() {
-                accent_commit(state, commit_values[*index].0);
+                accent_commit(state, commit_values[*index]);
             }
         },
     );
-    detail_choice_row(res::vectors::palette, res::str::settings_accent_color(), selected, values.into_iter().map(|(_, title)| title).collect())
+    detail_choice_row(
+        res::vectors::palette,
+        res::str::settings_accent_color(),
+        selected,
+        || vec![
+            res::str::settings_color_blue().format(),
+            res::str::settings_color_green().format(),
+            res::str::settings_color_purple().format(),
+            res::str::settings_color_orange().format(),
+            res::str::settings_color_red().format(),
+        ],
+    )
 }
 
 fn accent_apply(state: AppState, hex: u32) {
@@ -220,7 +225,7 @@ fn theme_detail_row() -> impl Piece {
         res::vectors::sun,
         res::str::auth_appearance(),
         theme,
-        vec![
+        || vec![
             res::str::auth_theme_system().format(),
             res::str::auth_theme_light().format(),
             res::str::auth_theme_dark().format(),
@@ -229,27 +234,27 @@ fn theme_detail_row() -> impl Piece {
 }
 
 fn language_detail_row() -> impl Piece {
-    let mut values = vec![(String::new(), res::str::auth_theme_system().format())];
-    values.extend(
-        res::locales::ALL
-            .iter()
-            .map(|(tag, name)| (tag.to_string(), name.to_string())),
-    );
+    let values = res::locales::ALL
+        .iter()
+        .map(|(tag, _)| tag.to_string())
+        .collect::<Vec<_>>();
+    let mut tags = vec![String::new()];
+    tags.extend(values);
     let stored = day::prefs::get(crate::LOCALE_KEY).unwrap_or_default();
     let language = Signal::new(
-        values
+        tags
             .iter()
-            .position(|(tag, _)| *tag == stored)
+            .position(|tag| *tag == stored)
             .unwrap_or(0),
     );
-    let locale_values = values.clone();
+    let locale_values = tags.clone();
     day::reactive::watch(
         move || language.get(),
         move |index, old| {
             if old.is_none() {
                 return;
             }
-            let value = &locale_values[*index].0;
+            let value = &locale_values[*index];
             day::prefs::set(crate::LOCALE_KEY, value);
             let locale = if value.is_empty() {
                 crate::app::preferences::locale::system_locale()
@@ -263,23 +268,34 @@ fn language_detail_row() -> impl Piece {
         res::vectors::globe,
         res::str::auth_language(),
         language,
-        values.into_iter().map(|(_, name)| name).collect(),
+        || {
+            let mut options = vec![res::str::auth_theme_system().format()];
+            options.extend(
+                res::locales::ALL
+                    .iter()
+                    .map(|(_, name)| name.to_string()),
+            );
+            options
+        },
     )
 }
 
 /// Controls are deliberately shown only on the detail page. The root list
 /// stays a clean, tappable topic list with system chevrons supplied by
 /// `day-piece-settings`.
-fn detail_choice_row<M>(
+fn detail_choice_row<M, O>(
     icon: VectorName,
     title: impl IntoText<M>,
     selected: Signal<usize>,
-    options: Vec<String>,
-) -> AnyPiece {
+    options: O,
+) -> AnyPiece
+where
+    O: Fn() -> Vec<String> + 'static,
+{
     row((
         settings_icon(icon),
         label(title).grow(Dimension::Width),
-        picker(selected, options.into_iter().enumerate().collect::<Vec<_>>()),
+        picker(selected, move || options().into_iter().enumerate().collect::<Vec<_>>()),
     ))
     .align(VAlign::Center)
     .spacing(10.0)
