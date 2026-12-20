@@ -18,9 +18,9 @@ pub(super) fn settings_icon(icon: VectorName, tint: u32) -> impl Piece {
         .corner_radius(7.0)
 }
 
-/// Install one Settings group. Day's UIKit settings backend recognizes one
-/// group as an inline `UITableViewStyleInsetGrouped` page: it retains build
-/// 147's rounded native cards and icons, but has no group chevrons or pushes.
+/// Settings follows the familiar Telegram model: the root is a concise list
+/// of topics, while controls live one level deeper on their own native pages.
+/// This keeps compact summary cards free of embedded UIKit picker chrome.
 pub fn install_preferences() {
     static INSTALLED: std::sync::Once = std::sync::Once::new();
     INSTALLED.call_once(|| {
@@ -29,37 +29,51 @@ pub fn install_preferences() {
         Preferences::new()
             .title(res::str::settings_title().format())
             .group(
-                Group::new("inline", res::str::settings_title().format())
+                Group::new("appearance", res::str::auth_appearance())
+                    .icon(res::vectors::sun)
                     .section(
                         Section::new()
-                            .title(res::str::settings_general().format())
-                            .row(rows::custom(|| inline_theme_row().any()))
-                            .row(rows::custom(|| inline_language_row().any()))
-                            .row(rows::custom(|| {
-                                AppState::get_main().map_or_else(
-                                    || spacer().height(0.0).any(),
-                                    |state| inline_accent_row(state).any(),
-                                )
-                            })),
-                    )
-                    .section(
-                        Section::new()
-                            .title(res::str::settings_security_feedback().format())
-                            .row(rows::custom(|| inline_haptics_row().any()))
-                            .row(rows::custom(|| {
-                                AppState::get_main().map_or_else(
-                                    || spacer().height(0.0).any(),
-                                    |state| security::inline_pin_row(state).any(),
-                                )
-                            }))
-                            .row(rows::custom(|| {
-                                AppState::get_main().map_or_else(
-                                    || spacer().height(0.0).any(),
-                                    |state| security::inline_biometric_row(state).any(),
-                                )
-                            })),
-                    )
-                    .section(Section::new().row(
+                            .row(rows::custom(|| theme_detail_row().any())),
+                    ),
+            )
+            .group(
+                Group::new("language", res::str::auth_language())
+                    .icon(res::vectors::globe)
+                    .section(Section::new().row(rows::custom(|| language_detail_row().any()))),
+            )
+            .group(
+                Group::new("accent", res::str::settings_accent_color())
+                    .icon(res::vectors::palette)
+                    .section(Section::new().row(rows::custom(|| {
+                        AppState::get_main().map_or_else(
+                            || spacer().height(0.0).any(),
+                            |state| accent_detail_row(state).any(),
+                        )
+                    }))),
+            )
+            .group(
+                Group::new(
+                    "security",
+                    res::str::settings_security_feedback(),
+                )
+                .icon(res::vectors::lock)
+                .section(
+                    Section::new()
+                        .row(rows::custom(|| inline_haptics_row().any()))
+                        .row(rows::custom(|| {
+                            AppState::get_main().map_or_else(
+                                || spacer().height(0.0).any(),
+                                |state| security::inline_pin_row(state).any(),
+                            )
+                        }))
+                        .row(rows::custom(|| {
+                            AppState::get_main().map_or_else(
+                                || spacer().height(0.0).any(),
+                                |state| security::inline_biometric_row(state).any(),
+                            )
+                        })),
+                )
+                .section(Section::new().row(
                         rows::action(res::str::settings_logout(), || {
                             AppState::get_main()
                                 .map(|state| crate::pages::login::auth::logout(state));
@@ -105,7 +119,7 @@ fn profile_section(state: AppState) -> impl Piece {
     ))
 }
 
-fn inline_accent_row(state: AppState) -> impl Piece {
+fn accent_detail_row(state: AppState) -> impl Piece {
     let values = [
         (colors::BLUE, res::str::settings_color_blue().format()),
         (colors::GREEN, res::str::settings_color_green().format()),
@@ -128,7 +142,7 @@ fn inline_accent_row(state: AppState) -> impl Piece {
             }
         },
     );
-    choice_row(
+    detail_choice_row(
         res::vectors::palette,
         colors::PURPLE,
         res::str::settings_accent_color(),
@@ -169,6 +183,7 @@ fn inline_haptics_row() -> impl Piece {
     ))
     .align(VAlign::Center)
     .spacing(10.0)
+    .any()
 }
 
 pub fn apply_startup() {
@@ -187,7 +202,7 @@ pub fn apply_startup() {
     }
 }
 
-fn inline_theme_row() -> impl Piece {
+fn theme_detail_row() -> impl Piece {
     let theme = Signal::new(match day::prefs::get(crate::THEME_KEY).as_deref() {
         Some("light") => 1usize,
         Some("dark") => 2,
@@ -211,7 +226,7 @@ fn inline_theme_row() -> impl Piece {
             });
         },
     );
-    choice_row(
+    detail_choice_row(
         res::vectors::sun,
         colors::ORANGE,
         res::str::auth_appearance(),
@@ -224,7 +239,7 @@ fn inline_theme_row() -> impl Piece {
     )
 }
 
-fn inline_language_row() -> impl Piece {
+fn language_detail_row() -> impl Piece {
     let mut values = vec![(String::new(), res::str::auth_theme_system().format())];
     values.extend(
         res::locales::ALL
@@ -255,7 +270,7 @@ fn inline_language_row() -> impl Piece {
             set_locale(&locale);
         },
     );
-    choice_row(
+    detail_choice_row(
         res::vectors::globe,
         colors::BLUE,
         res::str::auth_language(),
@@ -264,72 +279,24 @@ fn inline_language_row() -> impl Piece {
     )
 }
 
-/// A choice reads like a compact Telegram setting: the whole row is one
-/// touch target, the selected value is quiet, and the trailing chevron explains
-/// that it opens a native menu rather than a separate settings page.
-fn choice_row<M>(
+/// Controls are deliberately shown only on the detail page. The root list
+/// stays a clean, tappable topic list with system chevrons supplied by
+/// `day-piece-settings`.
+fn detail_choice_row<M>(
     icon: VectorName,
     tint: u32,
     title: impl IntoText<M>,
     selected: Signal<usize>,
     options: Vec<String>,
 ) -> AnyPiece {
-    let display_options = options.clone();
-    let content = row((
+    row((
         settings_icon(icon, tint),
         label(title).grow(Dimension::Width),
-        label(move || {
-            display_options
-                .get(selected.get())
-                .cloned()
-                .unwrap_or_default()
-        })
-        .font(Font::Body)
-        .secondary(),
-        // A static glyph rather than a disabled UIButton: a disabled native
-        // button reserves a full control-height and makes grouped rows tall.
-        label("›").font(Font::Body).secondary(),
+        picker(selected, options.into_iter().enumerate().collect::<Vec<_>>()),
     ))
     .align(VAlign::Center)
-    .spacing(8.0)
-    .grow(Dimension::Width);
-
-    #[cfg(feature = "uikit")]
-    {
-        use day_uikit::UiKitExt;
-        use objc2_ui_kit::{UIButton, UIColor, UIControlState};
-
-        // Keep the actual Day picker as the top managed child. Unlike a
-        // manually-added UIKit overlay it participates in the settings
-        // table's responder chain, so the native menu reliably opens from
-        // any point in the row. Its title is transparent; our row owns the
-        // visible value and chevron.
-        content
-            .overlay(
-                picker(selected, options.into_iter().enumerate().collect::<Vec<_>>())
-                    .grow(Dimension::Both)
-                    .uikit(|view, _class, _mtm| {
-                        if let Some(button) = view.downcast_ref::<UIButton>() {
-                            button.setTitleColor_forState(
-                                Some(&UIColor::clearColor()),
-                                UIControlState::Normal,
-                            );
-                            unsafe { button.setTintColor(Some(&UIColor::clearColor())) };
-                        }
-                    }),
-            )
-            .any()
-    }
-    #[cfg(not(feature = "uikit"))]
-    {
-        // Desktop keeps a real selector instead of a presentation-only row.
-        row((
-            content,
-            picker(selected, options.into_iter().enumerate().collect::<Vec<_>>()),
-        ))
-        .grow(Dimension::Width)
-        .any()
-    }
+    .spacing(10.0)
+    .any()
 }
 
 #[cfg(debug_assertions)]
