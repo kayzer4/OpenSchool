@@ -7,12 +7,16 @@ use day::prelude::*;
 
 use super::security;
 
-pub(super) fn settings_icon(icon: VectorName, tint: u32) -> impl Piece {
+pub(super) fn settings_icon(icon: VectorName) -> impl Piece {
     vector(icon)
         .tint(Color::WHITE)
         .frame(16.0, 16.0)
         .padding(4.0)
-        .background(Color::hex(tint))
+        .background(move || {
+            AppState::get_main()
+                .map(|state| Color::hex(state.accent_color.get()))
+                .unwrap_or_else(colors::primary)
+        })
         .corner_radius(6.0)
 }
 
@@ -25,7 +29,7 @@ pub fn install_preferences() {
         use day_piece_settings::{Group, Preferences, Section, rows};
 
         Preferences::new()
-            .title(res::str::settings_title().format())
+            .title(res::str::settings_title())
             .group(
                 Group::new("inline", res::str::settings_title())
                     .section(
@@ -51,7 +55,7 @@ pub fn install_preferences() {
                             .row(rows::custom(|| inline_haptics_row().any())),
                     )
                     .section(
-                        Section::new().title(res::str::settings_security_feedback())
+                        Section::new().title(res::str::settings_security())
                         .row(rows::custom(|| {
                             AppState::get_main().map_or_else(
                                 || spacer().height(0.0).any(),
@@ -134,7 +138,7 @@ fn accent_detail_row(state: AppState) -> impl Piece {
             }
         },
     );
-    detail_choice_row(res::vectors::palette, colors::PURPLE, res::str::settings_accent_color(), selected, values.into_iter().map(|(_, title)| title).collect())
+    detail_choice_row(res::vectors::palette, res::str::settings_accent_color(), selected, values.into_iter().map(|(_, title)| title).collect())
 }
 
 fn accent_apply(state: AppState, hex: u32) {
@@ -161,7 +165,7 @@ fn inline_haptics_row() -> impl Piece {
     );
 
     row((
-        settings_icon(res::vectors::vibration, colors::ORANGE),
+        settings_icon(res::vectors::vibration),
         label(res::str::settings_haptics())
             .font(Font::Body)
             .grow(Dimension::Both),
@@ -214,7 +218,6 @@ fn theme_detail_row() -> impl Piece {
     );
     detail_choice_row(
         res::vectors::sun,
-        colors::ORANGE,
         res::str::auth_appearance(),
         theme,
         vec![
@@ -258,7 +261,6 @@ fn language_detail_row() -> impl Piece {
     );
     detail_choice_row(
         res::vectors::globe,
-        colors::BLUE,
         res::str::auth_language(),
         language,
         values.into_iter().map(|(_, name)| name).collect(),
@@ -270,13 +272,12 @@ fn language_detail_row() -> impl Piece {
 /// `day-piece-settings`.
 fn detail_choice_row<M>(
     icon: VectorName,
-    tint: u32,
     title: impl IntoText<M>,
     selected: Signal<usize>,
     options: Vec<String>,
 ) -> AnyPiece {
     row((
-        settings_icon(icon, tint),
+        settings_icon(icon),
         label(title).grow(Dimension::Width),
         picker(selected, options.into_iter().enumerate().collect::<Vec<_>>()),
     ))
