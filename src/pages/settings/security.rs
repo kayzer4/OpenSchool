@@ -51,7 +51,6 @@ pub(super) fn inline_pin_row(state: AppState) -> impl Piece {
     let enabled = pin_enabled(state);
     column((
         row((
-            super::page::settings_icon(crate::res::vectors::lock, colors::PURPLE),
             label(res::str::settings_pin_login()).grow(Dimension::Both),
             toggle(enabled),
         ))
@@ -116,7 +115,6 @@ pub(super) fn inline_biometric_row(state: AppState) -> impl Piece {
             move || available,
             move || {
                 row((
-                    super::page::settings_icon(crate::res::vectors::face_id, colors::BLUE),
                     label(res::str::settings_biometric_login()).grow(Dimension::Both),
                     toggle(biometric_on),
                 ))

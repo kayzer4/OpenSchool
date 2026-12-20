@@ -7,49 +7,50 @@ use day::prelude::*;
 
 use super::security;
 
-/// Small coloured glyph tiles use the same vocabulary as the native Showcase
-/// root rows, but the controls live in the rows rather than behind a chevron.
-pub(super) fn settings_icon(icon: VectorName, tint: u32) -> impl Piece {
-    vector(icon)
-        .tint(Color::WHITE)
-        .frame(18.0, 18.0)
-        .padding(5.0)
-        .background(Color::hex(tint))
-        .corner_radius(7.0)
-}
-
 /// Settings follows the familiar Telegram model: the root is a concise list
 /// of topics, while controls live one level deeper on their own native pages.
 /// This keeps compact summary cards free of embedded UIKit picker chrome.
 pub fn install_preferences() {
     static INSTALLED: std::sync::Once = std::sync::Once::new();
     INSTALLED.call_once(|| {
-        use day_piece_settings::{Group, Preferences, Section, rows};
+        use day_piece_settings::{About, Group, Preferences, Section, rows};
+        let profile = AppState::get_main();
+        let profile_name = profile
+            .as_ref()
+            .map(|state| state.full_name.get())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "OpenSchool".to_string());
+        let profile_details = profile.map_or_else(String::new, |state| {
+            [state.class_label.get(), state.school_name.get()]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ")
+        });
 
         Preferences::new()
             .title(res::str::settings_title().format())
+            .about(
+                About::default()
+                    .name(profile_name)
+                    .version(profile_details)
+                    .icon(res::vectors::avatar),
+            )
             .group(
-                Group::new("appearance", res::str::auth_appearance())
-                    .icon(res::vectors::sun)
+                Group::new("general", res::str::settings_general())
+                    .icon(res::vectors::palette)
                     .section(
                         Section::new()
-                            .row(rows::custom(|| theme_detail_row().any())),
+                            .row(rows::custom(|| theme_detail_row()))
+                            .row(rows::custom(|| language_detail_row()))
+                            .row(rows::custom(|| inline_haptics_row()))
+                            .row(rows::custom(|| {
+                                AppState::get_main().map_or_else(
+                                    || spacer().height(0.0).any(),
+                                    |state| accent_detail_row(state).any(),
+                                )
+                            })),
                     ),
-            )
-            .group(
-                Group::new("language", res::str::auth_language())
-                    .icon(res::vectors::globe)
-                    .section(Section::new().row(rows::custom(|| language_detail_row().any()))),
-            )
-            .group(
-                Group::new("accent", res::str::settings_accent_color())
-                    .icon(res::vectors::palette)
-                    .section(Section::new().row(rows::custom(|| {
-                        AppState::get_main().map_or_else(
-                            || spacer().height(0.0).any(),
-                            |state| accent_detail_row(state).any(),
-                        )
-                    }))),
             )
             .group(
                 Group::new(
@@ -59,7 +60,6 @@ pub fn install_preferences() {
                 .icon(res::vectors::lock)
                 .section(
                     Section::new()
-                        .row(rows::custom(|| inline_haptics_row().any()))
                         .row(rows::custom(|| {
                             AppState::get_main().map_or_else(
                                 || spacer().height(0.0).any(),
@@ -73,7 +73,11 @@ pub fn install_preferences() {
                             )
                         })),
                 )
-                .section(Section::new().row(
+            )
+            .group(
+                Group::new("logout", res::str::settings_logout())
+                    .icon(res::vectors::logout)
+                    .section(Section::new().row(
                         rows::action(res::str::settings_logout(), || {
                             AppState::get_main()
                                 .map(|state| crate::pages::login::auth::logout(state));
@@ -142,13 +146,7 @@ fn accent_detail_row(state: AppState) -> impl Piece {
             }
         },
     );
-    detail_choice_row(
-        res::vectors::palette,
-        colors::PURPLE,
-        res::str::settings_accent_color(),
-        selected,
-        values.into_iter().map(|(_, title)| title).collect(),
-    )
+    detail_choice_row(res::str::settings_accent_color(), selected, values.into_iter().map(|(_, title)| title).collect())
 }
 
 fn accent_apply(state: AppState, hex: u32) {
@@ -175,7 +173,6 @@ fn inline_haptics_row() -> impl Piece {
     );
 
     row((
-        settings_icon(res::vectors::vibration, colors::ORANGE),
         label(res::str::settings_haptics())
             .font(Font::Body)
             .grow(Dimension::Both),
@@ -227,8 +224,6 @@ fn theme_detail_row() -> impl Piece {
         },
     );
     detail_choice_row(
-        res::vectors::sun,
-        colors::ORANGE,
         res::str::auth_appearance(),
         theme,
         vec![
@@ -271,8 +266,6 @@ fn language_detail_row() -> impl Piece {
         },
     );
     detail_choice_row(
-        res::vectors::globe,
-        colors::BLUE,
         res::str::auth_language(),
         language,
         values.into_iter().map(|(_, name)| name).collect(),
@@ -283,14 +276,11 @@ fn language_detail_row() -> impl Piece {
 /// stays a clean, tappable topic list with system chevrons supplied by
 /// `day-piece-settings`.
 fn detail_choice_row<M>(
-    icon: VectorName,
-    tint: u32,
     title: impl IntoText<M>,
     selected: Signal<usize>,
     options: Vec<String>,
 ) -> AnyPiece {
     row((
-        settings_icon(icon, tint),
         label(title).grow(Dimension::Width),
         picker(selected, options.into_iter().enumerate().collect::<Vec<_>>()),
     ))
