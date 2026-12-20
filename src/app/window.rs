@@ -154,6 +154,10 @@ fn window_shell(primary: bool) -> impl Piece {
                 move |tag, old| {
                     if old.is_some() && old != Some(tag) {
                         haptics::tick();
+                        // The native tab navigator snapshots its title when it
+                        // is mounted. Rebuild it so the visible Settings tab
+                        // title is created from the new locale.
+                        state.tabs_revision.update(|revision| *revision += 1);
                         crate::app::preferences::colors::apply_platform_tint(
                             crate::app::preferences::colors::accent_hex(),
                         );
