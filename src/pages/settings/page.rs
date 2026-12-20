@@ -47,8 +47,8 @@ pub fn install_preferences() {
                                     |state| accent_detail_row(state).any(),
                                 )
                             }))
-                            .row(rows::custom(|| inline_haptics_row().any()))
-                            .row(rows::custom(|| language_detail_row().any())),
+                            .row(rows::custom(|| language_detail_row().any()))
+                            .row(rows::custom(|| inline_haptics_row().any())),
                     )
                     .section(
                         Section::new().title(res::str::settings_security_feedback())
@@ -292,7 +292,8 @@ fn profile_header(state: AppState) -> impl Piece {
             .corner_radius(26.0),
         column((
             label(move || state.full_name.get())
-                .font(Font::Headline),
+                .font(Font::Headline)
+                .align(TextAlign::Leading),
             label(move || {
                 let class = state.class_label.get();
                 let school = state.school_name.get();
@@ -303,9 +304,11 @@ fn profile_header(state: AppState) -> impl Piece {
                     .join(" · ")
             })
             .font(Font::Subheadline)
-            .secondary(),
+            .secondary()
+            .align(TextAlign::Leading),
         ))
         .spacing(3.0)
+        .align(HAlign::Leading)
         .grow(Dimension::Width),
     ))
     .align(VAlign::Center)
