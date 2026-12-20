@@ -1,9 +1,13 @@
 #[cfg(feature = "uikit")]
 pub mod ios_impl {
+    use crate::ios::nslog;
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
-    use objc2_foundation::{NSArray, NSString};
-    use objc2_ui_kit::{UIImage, UILabel, UINavigationBar, UINavigationController, UITabBar, UITableView, UIView, UIViewController, UIWindowScene};
+    use objc2_foundation::{NSArray, NSObjectProtocol, NSString};
+    use objc2_ui_kit::{
+        UIImage, UILabel, UINavigationBar, UINavigationController, UITabBar, UITabBarController,
+        UITableView, UIView, UIViewController, UIWindowScene,
+    };
 
     pub fn install_auth_menu_icons() {
         use std::sync::{Once, atomic::Ordering};
@@ -77,8 +81,7 @@ pub mod ios_impl {
                 if let Some(vc) = current.downcast_ref::<UIViewController>() {
                     let value = NSString::from_str(&title());
                     vc.setTitle(Some(&value));
-                    vc.navigationItem()
-                        .setTitle(Some(&value));
+                    vc.navigationItem().setTitle(Some(&value));
                     break;
                 }
                 responder = current.nextResponder();
@@ -86,10 +89,7 @@ pub mod ios_impl {
             refresh_settings_tables(&view);
         };
         update();
-        day::reactive::watch(
-            move || day::locale().get(),
-            move |_, _| update(),
-        );
+        day::reactive::watch(move || day::locale().get(), move |_, _| update());
     }
 
     pub fn bind_auth_page_title(view: &UIView, title: fn() -> String) {
@@ -125,18 +125,31 @@ pub mod ios_impl {
     /// its own navigation controller, so the view passed to `uikit` is not
     /// necessarily the view that owns the visible title bar.
     pub fn refresh_settings_navigation() {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         let app = objc2_ui_kit::UIApplication::sharedApplication(mtm);
         let scenes = app.connectedScenes();
+        let mut scene_count = 0usize;
+        let mut window_count = 0usize;
         for scene in scenes.iter() {
             let Some(scene) = scene.downcast_ref::<UIWindowScene>() else {
                 continue;
             };
+            scene_count += 1;
             let windows = scene.windows();
             for window in windows.iter() {
+                window_count += 1;
                 refresh_settings_view(&window);
+                if let Some(root) = window.rootViewController() {
+                    refresh_settings_controller(&root);
+                }
             }
         }
+        nslog::nslog(&format!(
+            "[Locale] UIKit settings refresh: scenes={scene_count} windows={window_count} locale={}",
+            day::locale().get_untracked()
+        ));
     }
 
     fn refresh_settings_view(view: &UIView) {
@@ -165,9 +178,7 @@ pub mod ios_impl {
                         && let Some(controller_view) = controller.view()
                         && has_table(&controller_view)
                     {
-                        let title = NSString::from_str(
-                            &crate::res::str::settings_title().format(),
-                        );
+                        let title = NSString::from_str(&crate::res::str::settings_title().format());
                         controller.setTitle(Some(&title));
                         controller.navigationItem().setTitle(Some(&title));
                         if let Some(item) = bar.topItem() {
@@ -182,6 +193,63 @@ pub mod ios_impl {
         }
         for child in view.subviews().iter() {
             refresh_settings_view(&child);
+        }
+    }
+
+    /// Walk the controller tree as well as the view tree.  A `UITabBarController`
+    /// is a UIViewController, so it is never discoverable by recursively visiting
+    /// `UIWindow.subviews()`.  This is the path used by iOS 18's `UITab` API.
+    fn refresh_settings_controller(controller: &UIViewController) {
+        if let Some(tab_controller) = controller.downcast_ref::<UITabBarController>() {
+            refresh_modern_tabs(tab_controller);
+        }
+
+        if let Some(view) = controller.view() {
+            if has_table(&view) {
+                let title = NSString::from_str(&crate::res::str::settings_title().format());
+                controller.setTitle(Some(&title));
+                controller.navigationItem().setTitle(Some(&title));
+            }
+            refresh_settings_view(&view);
+        }
+
+        for child in controller.childViewControllers().iter() {
+            refresh_settings_controller(&child);
+        }
+        if let Some(presented) = controller.presentedViewController() {
+            refresh_settings_controller(&presented);
+        }
+    }
+
+    fn refresh_modern_tabs(controller: &UITabBarController) {
+        if !controller.respondsToSelector(objc2::sel!(tabs)) {
+            return;
+        }
+        let tabs = controller.tabs();
+        for tab in tabs.iter() {
+            let title = tab.title().to_string();
+            let is_settings = matches!(title.as_str(), "Settings" | "Настройки" | "Налады")
+                || tab.viewController().as_ref().is_some_and(|vc| {
+                    vc.title().is_some_and(|value| {
+                        matches!(
+                            value.to_string().as_str(),
+                            "Settings" | "Настройки" | "Налады"
+                        )
+                    }) || vc.view().is_some_and(|view| has_table(&view))
+                });
+            if !is_settings {
+                continue;
+            }
+            let localized = NSString::from_str(&crate::res::str::nav_settings().format());
+            tab.setTitle(&localized);
+            if let Some(vc) = tab.viewController() {
+                vc.setTitle(Some(&localized));
+                vc.navigationItem().setTitle(Some(&localized));
+            }
+            nslog::nslog(&format!(
+                "[Locale] Updated modern UITab title to {}",
+                localized.to_string()
+            ));
         }
     }
 
@@ -212,7 +280,9 @@ pub mod ios_impl {
     }
 
     fn has_table(view: &UIView) -> bool {
-        if view.downcast_ref::<UITableView>().is_some() { return true; }
+        if view.downcast_ref::<UITableView>().is_some() {
+            return true;
+        }
         view.subviews().iter().any(|child| has_table(&child))
     }
 }

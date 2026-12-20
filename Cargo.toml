@@ -130,3 +130,9 @@ day-spec = "=0.7.1"
 [workspace]
 members = [".", "crates/openschool-api"]
 
+
+# Keep the pinned Day settings API, with the UIKit section-header localization fix
+# from vendor/day-piece-settings. The published 0.7.1 crate calls TextSource::initial()
+# inside its locale reaction, which explicitly disables dependency tracking.
+[patch.crates-io]
+day-piece-settings = { path = "vendor/day-piece-settings" }

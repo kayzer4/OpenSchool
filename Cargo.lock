@@ -676,8 +676,6 @@ dependencies = [
 [[package]]
 name = "day-piece-settings"
 version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b622868f3636c0e5c466d1c6ceeecf8c3448810a06a9abb53f17c68b2be9aea"
 dependencies = [
  "cc",
  "day-build",
