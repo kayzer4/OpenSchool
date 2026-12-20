@@ -288,10 +288,6 @@ fn teachers_tab() -> impl Piece {
     )
 }
 
-fn settings_tab() -> impl Piece {
-    crate::pages::settings::render()
-}
-
 fn render_nav_content(state: AppState, primary: bool) -> impl Piece {
     let section = state.current_section;
     let tabs_revision = state.tabs_revision;
@@ -315,9 +311,9 @@ fn render_nav_content(state: AppState, primary: bool) -> impl Piece {
                 .page(teachers_tab),
         )
         .items(
-            item(crate::Section::Settings, res::str::nav_settings())
-                .icon(res::vectors::tab_settings)
-                .page(settings_tab),
+            crate::pages::settings::install_preferences()
+                .nav_item(crate::Section::Settings)
+                .map(|item| item.icon(res::vectors::tab_settings)),
         );
 
     if primary {

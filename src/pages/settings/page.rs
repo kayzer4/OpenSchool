@@ -23,12 +23,15 @@ pub(super) fn settings_icon(icon: VectorName) -> impl Piece {
 /// Settings follows the familiar Telegram model: the root is a concise list
 /// of topics, while controls live one level deeper on their own native pages.
 /// This keeps compact summary cards free of embedded UIKit picker chrome.
-pub fn install_preferences() {
-    static INSTALLED: std::sync::Once = std::sync::Once::new();
-    INSTALLED.call_once(|| {
+pub fn install_preferences() -> day_piece_settings::Prefs {
+    thread_local! {
+        static INSTALLED: std::cell::RefCell<Option<day_piece_settings::Prefs>> = const { std::cell::RefCell::new(None) };
+    }
+    INSTALLED.with(|installed| {
+        if installed.borrow().is_none() {
         use day_piece_settings::{Group, Preferences, Section, rows};
 
-        Preferences::new()
+        let prefs = Preferences::new()
             .title(res::str::settings_title())
             .group(
                 Group::new("inline", res::str::settings_title())
@@ -78,15 +81,19 @@ pub fn install_preferences() {
                     )),
             )
             .install();
-    });
+            *installed.borrow_mut() = Some(prefs);
+        }
+        installed.borrow().as_ref().expect("settings installed").clone()
+    })
 }
 
 pub fn render() -> AnyPiece {
-    install_preferences();
+    let prefs = install_preferences();
     // The settings package snapshots its navigation title when the page is
     // mounted. Key it by the framework locale so UIKit receives a new native
     // title immediately after changing the app language.
-    let page = day_piece_settings::page()
+    let page = prefs
+        .page()
         .id_of(move || day::id!(settings_locale, day::locale().get()));
     #[cfg(feature = "uikit")]
     {
