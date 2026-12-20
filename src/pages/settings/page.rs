@@ -92,7 +92,7 @@ pub fn render() -> AnyPiece {
     {
         use day_uikit::UiKitExt;
         page.uikit(|view, _, _| {
-            crate::ios::ios_nav::ios_impl::bind_auth_page_title(view, || {
+            crate::ios::ios_nav::ios_impl::bind_settings_page_title(view, || {
                 res::str::settings_title().format()
             })
         })

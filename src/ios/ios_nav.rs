@@ -68,24 +68,56 @@ pub mod ios_impl {
         unsafe { original(class, selector, title, children) }
     }
 
-    pub fn bind_auth_page_title(view: &UIView, title: fn() -> String) {
+    pub fn bind_settings_page_title(view: &UIView, title: fn() -> String) {
         let weak = objc2::rc::Weak::new(view);
         let update = move || {
             let Some(view) = weak.load() else { return };
             let mut responder = view.nextResponder();
             while let Some(current) = responder {
                 if let Some(vc) = current.downcast_ref::<UIViewController>() {
+                    let value = NSString::from_str(&title());
+                    vc.setTitle(Some(&value));
                     vc.navigationItem()
-                        .setTitle(Some(&NSString::from_str(&title())));
+                        .setTitle(Some(&value));
                     break;
                 }
                 responder = current.nextResponder();
             }
+            refresh_settings_tables(&view);
         };
         update();
         day::reactive::watch(
             move || day::locale().get(),
             move |_, _| update(),
         );
+    }
+
+    pub fn bind_auth_page_title(view: &UIView, title: fn() -> String) {
+        let weak = objc2::rc::Weak::new(view);
+        day::reactive::watch(
+            move || day::locale().get(),
+            move |_, _| {
+                let Some(view) = weak.load() else { return };
+                let mut responder = view.nextResponder();
+                while let Some(current) = responder {
+                    if let Some(vc) = current.downcast_ref::<UIViewController>() {
+                        let value = NSString::from_str(&title());
+                        vc.setTitle(Some(&value));
+                        vc.navigationItem().setTitle(Some(&value));
+                        break;
+                    }
+                    responder = current.nextResponder();
+                }
+            },
+        );
+    }
+
+    fn refresh_settings_tables(view: &UIView) {
+        if let Some(table) = view.downcast_ref::<objc2_ui_kit::UITableView>() {
+            table.reloadData();
+        }
+        for child in view.subviews().iter() {
+            refresh_settings_tables(&child);
+        }
     }
 }
