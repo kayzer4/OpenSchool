@@ -29,7 +29,7 @@ pub fn install_preferences() {
         use day_piece_settings::{Group, Preferences, Section, rows};
 
         Preferences::new()
-            .title(res::str::settings_title())
+            .title(move || res::str::settings_title().format())
             .group(
                 Group::new("inline", res::str::settings_title())
                     .section(
@@ -43,7 +43,7 @@ pub fn install_preferences() {
                     )
                     .section(
                         Section::new()
-                            .title(res::str::settings_general())
+                            .title(move || res::str::settings_general().format())
                             .row(rows::custom(|| theme_detail_row().any()))
                             .row(rows::custom(|| {
                                 AppState::get_main().map_or_else(
@@ -55,7 +55,7 @@ pub fn install_preferences() {
                             .row(rows::custom(|| inline_haptics_row().any())),
                     )
                     .section(
-                        Section::new().title(res::str::settings_security())
+                        Section::new().title(move || res::str::settings_security().format())
                         .row(rows::custom(|| {
                             AppState::get_main().map_or_else(
                                 || spacer().height(0.0).any(),
@@ -83,7 +83,12 @@ pub fn install_preferences() {
 
 pub fn render() -> AnyPiece {
     install_preferences();
+    // The settings package snapshots its navigation title when the page is
+    // mounted. Key it by the framework locale so UIKit receives a new native
+    // title immediately after changing the app language.
     day_piece_settings::page()
+        .id_of(move || day::id!(settings_locale, day::locale().get()))
+        .any()
 }
 
 #[allow(dead_code)]
