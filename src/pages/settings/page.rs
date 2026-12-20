@@ -29,7 +29,7 @@ pub fn install_preferences() {
         use day_piece_settings::{Group, Preferences, Section, rows};
 
         Preferences::new()
-            .title(move || res::str::settings_title().format())
+            .title(res::str::settings_title())
             .group(
                 Group::new("inline", res::str::settings_title())
                     .section(
@@ -43,7 +43,7 @@ pub fn install_preferences() {
                     )
                     .section(
                         Section::new()
-                            .title(move || res::str::settings_general().format())
+                            .title(res::str::settings_general())
                             .row(rows::custom(|| theme_detail_row().any()))
                             .row(rows::custom(|| {
                                 AppState::get_main().map_or_else(
@@ -55,7 +55,7 @@ pub fn install_preferences() {
                             .row(rows::custom(|| inline_haptics_row().any())),
                     )
                     .section(
-                        Section::new().title(move || res::str::settings_security().format())
+                        Section::new().title(res::str::settings_security())
                         .row(rows::custom(|| {
                             AppState::get_main().map_or_else(
                                 || spacer().height(0.0).any(),
