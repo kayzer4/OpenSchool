@@ -86,9 +86,22 @@ pub fn render() -> AnyPiece {
     // The settings package snapshots its navigation title when the page is
     // mounted. Key it by the framework locale so UIKit receives a new native
     // title immediately after changing the app language.
-    day_piece_settings::page()
-        .id_of(move || day::id!(settings_locale, day::locale().get()))
+    let page = day_piece_settings::page()
+        .id_of(move || day::id!(settings_locale, day::locale().get()));
+    #[cfg(feature = "uikit")]
+    {
+        use day_uikit::UiKitExt;
+        page.uikit(|view, _, _| {
+            crate::ios::ios_nav::ios_impl::bind_auth_page_title(view, || {
+                res::str::settings_title().format()
+            })
+        })
         .any()
+    }
+    #[cfg(not(feature = "uikit"))]
+    {
+        page.any()
+    }
 }
 
 #[allow(dead_code)]
