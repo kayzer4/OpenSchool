@@ -65,12 +65,13 @@ pub fn install_preferences() {
                             )
                         })),
                     )
-                    .section(Section::new().row(rows::custom(|| {
-                        AppState::get_main().map_or_else(
-                            || spacer().height(0.0).any(),
-                            |state| inline_logout_row(state).any(),
-                        )
-                    }))),
+                    .section(Section::new().row(
+                        rows::action(res::str::settings_logout(), || {
+                            AppState::get_main()
+                                .map(|state| crate::pages::login::auth::logout(state));
+                        })
+                        .destructive(),
+                    )),
             )
             .install();
     });
@@ -310,17 +311,7 @@ fn profile_header(state: AppState) -> impl Piece {
     .align(VAlign::Center)
     .spacing(12.0)
     .padding(Insets::all(4.0))
-}
-
-fn inline_logout_row(state: AppState) -> impl Piece {
-    label(res::str::settings_logout())
-        .color(Color::WHITE)
-        .align(TextAlign::Center)
-        .height(40.0)
-        .grow(Dimension::Width)
-        .background(Color::hex(colors::RED))
-        .corner_radius(11.0)
-        .on_tap(move || crate::pages::login::auth::logout(state))
+    .grow(Dimension::Width)
 }
 
 #[cfg(debug_assertions)]

@@ -5,7 +5,7 @@ schema = 1
 [app]
 id = "by.openschool.app"
 title = "OpenSchool"
-build = 159
+build = 160
 # Browser login is intentionally excluded: the school OAuth flow and API client
 # are blocking and cannot satisfy browser CORS/redirect constraints yet.
 targets = ["ios-uikit", "android-material", "harmony-arkui", "macos-appkit", "macos-gtk", "macos-qt", "linux-gtk", "linux-qt", "windows-xaml"]
