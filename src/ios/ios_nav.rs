@@ -3,7 +3,7 @@ pub mod ios_impl {
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2_foundation::{NSArray, NSString};
-    use objc2_ui_kit::{UIImage, UINavigationBar, UINavigationController, UITableView, UIView, UIViewController};
+    use objc2_ui_kit::{UIImage, UINavigationBar, UINavigationController, UITabBar, UITableView, UIView, UIViewController};
 
     pub fn install_auth_menu_icons() {
         use std::sync::{Once, atomic::Ordering};
@@ -134,6 +134,16 @@ pub mod ios_impl {
     }
 
     fn refresh_settings_view(view: &UIView) {
+        if let Some(tab_bar) = view.downcast_ref::<UITabBar>() {
+            // Day's tab controller keeps these native items alive when the
+            // declarative tree is rebuilt. Update the Settings item itself.
+            let items: objc2::rc::Retained<objc2_foundation::NSArray<objc2_ui_kit::UITabBarItem>> =
+                unsafe { objc2::msg_send![tab_bar, items] };
+            if let Some(item) = items.iter().nth(3) {
+                let title = NSString::from_str(&crate::res::str::nav_settings().format());
+                item.setTitle(Some(&title));
+            }
+        }
         if let Some(bar) = view.downcast_ref::<UINavigationBar>() {
             let mut responder = bar.nextResponder();
             while let Some(current) = responder {
