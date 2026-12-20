@@ -3,7 +3,7 @@ pub mod ios_impl {
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2_foundation::{NSArray, NSString};
-    use objc2_ui_kit::{UIImage, UIView, UIViewController};
+    use objc2_ui_kit::{UIImage, UINavigationBar, UINavigationController, UITableView, UIView, UIViewController};
 
     pub fn install_auth_menu_icons() {
         use std::sync::{Once, atomic::Ordering};
@@ -119,5 +119,51 @@ pub mod ios_impl {
         for child in view.subviews().iter() {
             refresh_settings_tables(&child);
         }
+    }
+
+    /// Refresh the native shell owned by day-piece-settings.  The piece keeps
+    /// its own navigation controller, so the view passed to `uikit` is not
+    /// necessarily the view that owns the visible title bar.
+    pub fn refresh_settings_navigation() {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let app = objc2_ui_kit::UIApplication::sharedApplication(mtm);
+        let windows = app.windows();
+        for window in windows.iter() {
+            refresh_settings_view(&window);
+        }
+    }
+
+    fn refresh_settings_view(view: &UIView) {
+        if let Some(bar) = view.downcast_ref::<UINavigationBar>() {
+            let mut responder = bar.nextResponder();
+            while let Some(current) = responder {
+                if let Some(nav) = current.downcast_ref::<UINavigationController>() {
+                    if let Some(controller) = nav.topViewController()
+                        && let Some(controller_view) = controller.view()
+                        && has_table(&controller_view)
+                    {
+                        let title = NSString::from_str(
+                            &crate::res::str::settings_title().format(),
+                        );
+                        controller.setTitle(Some(&title));
+                        controller.navigationItem().setTitle(Some(&title));
+                        if let Some(item) = bar.topItem() {
+                            item.setTitle(Some(&title));
+                        }
+                        refresh_settings_tables(&controller_view);
+                    }
+                    break;
+                }
+                responder = current.nextResponder();
+            }
+        }
+        for child in view.subviews().iter() {
+            refresh_settings_view(&child);
+        }
+    }
+
+    fn has_table(view: &UIView) -> bool {
+        if view.downcast_ref::<UITableView>().is_some() { return true; }
+        view.subviews().iter().any(|child| has_table(&child))
     }
 }

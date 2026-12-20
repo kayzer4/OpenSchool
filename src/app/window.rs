@@ -157,6 +157,8 @@ fn window_shell(primary: bool) -> impl Piece {
                         crate::app::preferences::colors::apply_platform_tint(
                             crate::app::preferences::colors::accent_hex(),
                         );
+                        #[cfg(feature = "uikit")]
+                        crate::ios::ios_nav::ios_impl::refresh_settings_navigation();
                     }
                 },
             );
