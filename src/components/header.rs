@@ -11,6 +11,9 @@ pub fn page<R: Route, M>(
 }
 
 pub fn section_title(section: Section) -> String {
+    // Make native navigation titles depend on the framework locale signal;
+    // otherwise UIKit keeps the first localized string it received.
+    let _locale = day::locale().get();
     match section {
         Section::Diary => res::str::diary_title().format(),
         Section::Schedule => res::str::schedule_title().format(),
