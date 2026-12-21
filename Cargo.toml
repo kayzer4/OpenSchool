@@ -136,3 +136,4 @@ members = [".", "crates/openschool-api"]
 # inside its locale reaction, which explicitly disables dependency tracking.
 [patch.crates-io]
 day-piece-settings = { path = "vendor/day-piece-settings" }
+day-toolkit-uikit = { path = "vendor/day-toolkit-uikit" }

@@ -1050,8 +1050,6 @@ dependencies = [
 [[package]]
 name = "day-toolkit-uikit"
 version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aaad37852085eb01e3744a7dc59dddc1ada4a593b0b8026aa95c4aa0103381e5"
 dependencies = [
  "block2",
  "day-core",
