@@ -175,7 +175,10 @@ pub mod ios_impl {
             while let Some(current) = responder {
                 if let Some(nav) = current.downcast_ref::<UINavigationController>() {
                     if let Some(controller) = nav.topViewController()
-                        && (controller.title().as_deref().is_some_and(is_settings_title)
+                        && (controller
+                            .title()
+                            .as_deref()
+                            .is_some_and(|t| is_settings_title(&t.to_string()))
                             || nav
                                 .topViewController()
                                 .and_then(|vc| vc.navigationItem().title())
@@ -187,7 +190,9 @@ pub mod ios_impl {
                         if let Some(item) = bar.topItem() {
                             item.setTitle(Some(&title));
                         }
-                        refresh_settings_tables(&controller_view);
+                        if let Some(controller_view) = controller.view() {
+                            refresh_settings_tables(&controller_view);
+                        }
                     }
                     break;
                 }
