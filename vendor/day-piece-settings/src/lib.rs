@@ -1065,7 +1065,10 @@ impl Prefs {
     pub fn nav_item_everywhere<K>(&self, key: impl Into<K>) -> NavItem<K> {
         let title = self.0.title.clone();
         let inst = self.0.clone();
-        item(key, move || title.initial()).page(move || navigation_shell(inst.clone()))
+        // Keep the navigation item's title reactive. `initial()` deliberately
+        // disables locale tracking, which left the Settings tab stuck in the
+        // language used when the nav was first mounted.
+        item(key, move || resolve_text(&title)).page(move || navigation_shell(inst.clone()))
     }
     /// The navigation presentation as a piece: the destination of the nav item, or any place
     /// the app embeds settings.
