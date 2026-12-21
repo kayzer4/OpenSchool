@@ -184,7 +184,7 @@ pub mod ios_impl {
                                 .and_then(|vc| vc.navigationItem().title())
                                 .is_some_and(|t| is_settings_title(&t.to_string())))
                     {
-                        let title = NSString::from_str(&crate::res::str::settings_title().format());
+                        let title = NSString::from_str(&crate::components::header::settings_title());
                         controller.setTitle(Some(&title));
                         controller.navigationItem().setTitle(Some(&title));
                         if let Some(item) = bar.topItem() {
@@ -219,7 +219,7 @@ pub mod ios_impl {
             // existing localized title as well, then retitle both UIKit title
             // slots directly.
             if current_title.as_deref().is_some_and(is_settings_title) {
-                let title = NSString::from_str(&crate::res::str::settings_title().format());
+                let title = NSString::from_str(&crate::components::header::settings_title());
                 controller.setTitle(Some(&title));
                 controller.navigationItem().setTitle(Some(&title));
             }

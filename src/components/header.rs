@@ -18,8 +18,22 @@ pub fn section_title(section: Section) -> String {
         Section::Diary => res::str::diary_title().format(),
         Section::Schedule => res::str::schedule_title().format(),
         Section::Teachers => res::str::teachers_title().format(),
-        Section::Settings => res::str::settings_title().format(),
+        Section::Settings => settings_title(),
         Section::Login => res::str::auth_username_title().format(),
+    }
+}
+
+/// Settings is hosted inside Day's native tab/navigation shell. Resolve its
+/// title explicitly from the active locale so the shell never keeps Day's
+/// initial `TextSource` snapshot after a runtime language switch.
+pub fn settings_title() -> String {
+    let locale = day::locale().get();
+    if locale.to_ascii_lowercase().starts_with("ru") {
+        "Настройки".to_owned()
+    } else if locale.to_ascii_lowercase().starts_with("be") {
+        "Налады".to_owned()
+    } else {
+        "Settings".to_owned()
     }
 }
 

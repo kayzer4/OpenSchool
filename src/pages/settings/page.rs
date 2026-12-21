@@ -32,9 +32,9 @@ pub fn install_preferences() -> day_piece_settings::Prefs {
         use day_piece_settings::{Group, Preferences, Section, rows};
 
         let prefs = Preferences::new()
-            .title(res::str::settings_title())
+            .title(crate::components::header::settings_title)
             .group(
-                Group::new("inline", res::str::settings_title())
+                Group::new("inline", crate::components::header::settings_title)
                     .section(
                         Section::new()
                             .row(rows::custom(|| {
@@ -100,7 +100,7 @@ pub fn render() -> AnyPiece {
         use day_uikit::UiKitExt;
         page.uikit(|view, _, _| {
             crate::ios::ios_nav::ios_impl::bind_settings_page_title(view, || {
-                res::str::settings_title().format()
+                crate::components::header::settings_title()
             })
         })
         .any()
