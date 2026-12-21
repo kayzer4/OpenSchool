@@ -175,8 +175,11 @@ pub mod ios_impl {
             while let Some(current) = responder {
                 if let Some(nav) = current.downcast_ref::<UINavigationController>() {
                     if let Some(controller) = nav.topViewController()
-                        && let Some(controller_view) = controller.view()
-                        && has_table(&controller_view)
+                        && (controller.title().as_deref().is_some_and(is_settings_title)
+                            || nav
+                                .topViewController()
+                                .and_then(|vc| vc.navigationItem().title())
+                                .is_some_and(|t| is_settings_title(&t.to_string())))
                     {
                         let title = NSString::from_str(&crate::res::str::settings_title().format());
                         controller.setTitle(Some(&title));
@@ -205,7 +208,12 @@ pub mod ios_impl {
         }
 
         if let Some(view) = controller.view() {
-            if has_table(&view) {
+            let current_title = controller.title().map(|t| t.to_string());
+            // The Settings page can be a Day navigation shell whose visible
+            // content is not a UITableView at this level. Identify it by its
+            // existing localized title as well, then retitle both UIKit title
+            // slots directly.
+            if current_title.as_deref().is_some_and(is_settings_title) {
                 let title = NSString::from_str(&crate::res::str::settings_title().format());
                 controller.setTitle(Some(&title));
                 controller.navigationItem().setTitle(Some(&title));
@@ -219,6 +227,10 @@ pub mod ios_impl {
         if let Some(presented) = controller.presentedViewController() {
             refresh_settings_controller(&presented);
         }
+    }
+
+    fn is_settings_title(value: &str) -> bool {
+        matches!(value, "Settings" | "Настройки" | "Налады")
     }
 
     fn refresh_modern_tabs(controller: &UITabBarController) {
