@@ -311,9 +311,12 @@ fn render_nav_content(state: AppState, primary: bool) -> impl Piece {
                 .page(teachers_tab),
         )
         .items(
-            crate::pages::settings::install_preferences()
-                .nav_item(crate::Section::Settings)
-                .map(|item| item.icon(res::vectors::tab_settings)),
+            item(
+                crate::Section::Settings,
+                crate::components::header::settings_title,
+            )
+            .icon(res::vectors::tab_settings)
+            .page(crate::pages::settings::render),
         );
 
     if primary {
