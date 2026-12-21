@@ -171,6 +171,30 @@ pub mod ios_impl {
             }
         }
         if let Some(bar) = view.downcast_ref::<UINavigationBar>() {
+            // The visible title belongs to the navigation bar's current item.
+            // In a tab-hosted merged stack that item can outlive both the Day
+            // page node and the tab controller title, so update it directly.
+            if let Some(item) = bar.topItem() {
+                let owns_settings_title = item
+                    .title()
+                    .is_some_and(|t| is_settings_title(&t.to_string()));
+                if owns_settings_title {
+                    let title = NSString::from_str(&crate::components::header::settings_title());
+                    item.setTitle(Some(&title));
+                    nslog::nslog(&format!(
+                        "[Locale] Updated UINavigationBar.topItem title to {}",
+                        title.to_string()
+                    ));
+                }
+                if let Some(title_view) = item.titleView() {
+                    refresh_settings_labels(&title_view);
+                }
+            }
+            // UIKit may already have copied the item's title into a private
+            // UILabel. Refresh only labels carrying one of our known Settings
+            // translations; other page titles are left untouched.
+            refresh_settings_labels(bar);
+
             let mut responder = bar.nextResponder();
             while let Some(current) = responder {
                 if let Some(nav) = current.downcast_ref::<UINavigationController>() {
@@ -288,7 +312,7 @@ pub mod ios_impl {
             };
             if let Some(key) = key {
                 let value = match key {
-                    "title" => crate::res::str::settings_title().format(),
+                    "title" => crate::components::header::settings_title(),
                     "general" => crate::res::str::settings_general().format(),
                     "security" => crate::res::str::settings_security().format(),
                     _ => return,
