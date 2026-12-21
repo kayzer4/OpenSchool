@@ -226,9 +226,15 @@ pub mod ios_impl {
             return;
         }
         let tabs = controller.tabs();
-        for tab in tabs.iter() {
+        for (index, tab) in tabs.iter().enumerate() {
             let title = tab.title().to_string();
-            let is_settings = matches!(title.as_str(), "Settings" | "Настройки" | "Налады")
+            // OpenSchool's Settings item is the fourth tab. On iOS 18 a
+            // provider-backed UITab may not have a view controller yet, and
+            // its old title can already be localized, so title-based
+            // detection alone misses the real tab. Keep the semantic fallback
+            // for future ordering changes, but use the stable declared index.
+            let is_settings = index == 3
+                || matches!(title.as_str(), "Settings" | "Настройки" | "Налады")
                 || tab.viewController().as_ref().is_some_and(|vc| {
                     vc.title().is_some_and(|value| {
                         matches!(
