@@ -320,7 +320,8 @@ fn render_nav_content(state: AppState, primary: bool) -> impl Piece {
         sel.title(move || crate::components::header::section_title(section.get()))
             .id_of(move || {
                 let revision = tabs_revision.get();
-                day::id!(nav, revision)
+                let locale = day::locale().get();
+                day::id!(nav, format!("{revision}:{locale}"))
             })
             .background(Color::rgba(0.0, 0.0, 0.0, 0.0))
             .any()
@@ -329,7 +330,8 @@ fn render_nav_content(state: AppState, primary: bool) -> impl Piece {
             .title(move || crate::components::header::section_title(section.get()))
             .id_of(move || {
                 let revision = tabs_revision.get();
-                day::id!(nav, revision)
+                let locale = day::locale().get();
+                day::id!(nav, format!("{revision}:{locale}"))
             })
             .background(Color::rgba(0.0, 0.0, 0.0, 0.0))
             .any()
