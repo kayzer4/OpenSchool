@@ -180,7 +180,14 @@ pub mod ios_impl {
                     .is_some_and(|t| is_settings_title(&t.to_string()));
                 if owns_settings_title {
                     let title = NSString::from_str(&crate::components::header::settings_title());
+                    // UIKit may retain the width measured for the previous,
+                    // shorter localized title. Clear the item first so the
+                    // bar discards that cached measurement, then install the
+                    // new title and force a layout pass.
+                    item.setTitle(None);
                     item.setTitle(Some(&title));
+                    bar.setNeedsLayout();
+                    bar.layoutIfNeeded();
                     nslog::nslog(&format!(
                         "[Locale] Updated UINavigationBar.topItem title to {}",
                         title.to_string()
@@ -319,6 +326,13 @@ pub mod ios_impl {
                 };
                 let value = NSString::from_str(&value);
                 label.setText(Some(&value));
+                label.invalidateIntrinsicContentSize();
+                label.sizeToFit();
+                label.setNeedsLayout();
+                if let Some(parent) = label.superview() {
+                    parent.setNeedsLayout();
+                    parent.layoutIfNeeded();
+                }
             }
         }
         for child in view.subviews().iter() {
