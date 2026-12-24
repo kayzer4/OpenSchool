@@ -1,11 +1,12 @@
 use dispatch2::{DispatchQueue, MainThreadBound};
-use objc2::{MainThreadMarker, MainThreadOnly, rc::Weak, runtime::Sel};
+use objc2::{MainThreadMarker, MainThreadOnly, rc::{Retained, Weak}, runtime::Sel};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_ui_kit::{
     NSDirectionalEdgeInsets, NSDirectionalRectEdge, UIAction, UIBlurEffect, UIBlurEffectStyle,
     UIButton, UIButtonConfiguration, UIButtonConfigurationCornerStyle, UIGlassEffect,
     UIGlassEffectStyle, UILabel, UINavigationBar, UINavigationBarAppearance,
-    UINavigationController, UIScrollView, UIView, UIViewController, UIVisualEffectView,
+    UINavigationController, UIScrollView, UIView, UIViewAnimationOptions, UIViewController,
+    UIVisualEffectView,
 };
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicPtr, Ordering};
@@ -176,12 +177,6 @@ fn install_title_button(controller: &UIViewController, bar: &UINavigationBar) {
     };
     let Some(item) = bar.topItem() else { return };
     let title_view = item.titleView();
-    if title_view
-        .as_ref()
-        .is_some_and(|view| view.tag() == DIARY_TITLE_BUTTON_TAG)
-    {
-        return;
-    }
     let label = title_view
         .as_ref()
         .and_then(|view| view.downcast_ref::<UILabel>());
@@ -192,6 +187,42 @@ fn install_title_button(controller: &UIViewController, bar: &UINavigationBar) {
         crate::ios::nslog::nslog("[NavGlass] title unavailable during install");
         return;
     };
+    if let Some(view) = title_view.as_ref()
+        && view.tag() == DIARY_TITLE_BUTTON_TAG
+        && let Some(button) = view.downcast_ref::<UIButton>()
+    {
+        // The title button is retained by UINavigationItem across locale changes.
+        // Update its configuration and animate the new intrinsic width instead of
+        // leaving the old (usually English) capsule frame behind.
+        if let Some(configuration) = button.configuration() {
+            configuration.setTitle(Some(&title));
+            button.setConfiguration(Some(&configuration));
+            let width = title.to_string().chars().count() as f64 * 9.0 + 56.0;
+            let mut frame = button.frame();
+            frame.size.width = width;
+            let button = unsafe {
+                Retained::retain(button as *const UIButton as *mut UIButton)
+            }.expect("title button is alive during layout");
+            let animated_button = button.clone();
+            let animations = block2::RcBlock::new(move || {
+                animated_button.setFrame(frame);
+                animated_button.superview().map(|parent| {
+                    parent.setNeedsLayout();
+                    parent.layoutIfNeeded();
+                });
+            });
+            UIView::animateWithDuration_delay_options_animations_completion(
+                0.22,
+                0.0,
+                UIViewAnimationOptions::CurveEaseInOut,
+                &animations,
+                None,
+                mtm,
+            );
+            button.setNeedsLayout();
+        }
+        return;
+    }
     if !is_app_page_title(&title.to_string()) {
         crate::ios::nslog::nslog(&format!("[NavGlass] unsupported title: {}", title));
         return;
