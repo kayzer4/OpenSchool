@@ -9,7 +9,6 @@ app_title = OpenSchool
 
 nav_diary = Diary
 nav_schedule = Schedule
-nav_subjects = Subjects
 nav_teachers = Teachers
 nav_settings = Settings
 
@@ -73,13 +72,6 @@ schedule_day_off_hint = There are no lessons today. Enjoy your break!
 schedule_no_lessons_hint = No lessons are scheduled for this day
 subjects_title = Subjects
 subjects_search = Find a subject or teacher
-subjects_empty = No subjects yet
-subjects_no_matches = Nothing found
-subjects_empty_description = Data will appear after the diary synchronizes.
-subjects_count_prefix = Subjects
-subjects_try_search = Change the search and try again.
-subjects_sign_in_required = Sign in to view the subject list
-subjects_loading = Loading…
 teachers_title = Teachers
 teachers_search = Find a subject or teacher
 teachers_empty = No teachers yet

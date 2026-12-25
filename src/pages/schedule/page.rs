@@ -4,6 +4,7 @@ use crate::components;
 use crate::res;
 use day::prelude::*;
 use day::pullrefresh::pull_to_refresh;
+use openschool_api::entities::SubjectWithTeacher;
 
 const PAD: f64 = 16.0;
 
@@ -86,9 +87,53 @@ fn schedule_content(state: AppState) -> impl Piece {
                     })
             },
         ),
+        when(
+            move || !state.subjects_teachers.get().is_empty(),
+            move || subject_cards(state),
+        ),
     ))
     .spacing(0.0)
     .grow(Dimension::Both)
+}
+
+fn subject_cards(state: AppState) -> impl Piece {
+    let search = Signal::new(String::new());
+    let items_sig = move || {
+        crate::pages::teachers::search::filter(&state.subjects_teachers.get(), &search.get())
+    };
+
+    column((
+        label(res::str::subjects_title())
+            .font(Font::Title3)
+            .bold()
+            .padding(Insets {
+                top: 20.0,
+                leading: PAD,
+                bottom: 8.0,
+                trailing: PAD,
+            }),
+        text_field(search)
+            .placeholder(move || res::str::subjects_search().format())
+            .padding(Insets {
+                top: 8.0,
+                leading: 16.0,
+                bottom: 8.0,
+                trailing: 16.0,
+            }),
+        when(
+            move || !items_sig().is_empty(),
+            move || {
+                each(
+                    items(items_sig, |subject: &SubjectWithTeacher| {
+                        format!("{}:{}", subject.teacher_id, subject.id)
+                    }),
+                    move |slot| crate::pages::teachers::card::render(state, slot).any(),
+                )
+            },
+        ),
+        spacer().height(16.0),
+    ))
+    .spacing(0.0)
 }
 
 fn day_pager(state: AppState) -> impl Piece {

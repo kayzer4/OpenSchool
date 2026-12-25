@@ -4,7 +4,6 @@ app_title = OpenSchool
 
 nav_diary = Дзённік
 nav_schedule = Расклад
-nav_subjects = Прадметы
 nav_teachers = Настаўнікі
 nav_settings = Налады
 
@@ -67,13 +66,6 @@ schedule_day_off_hint = У гэты дзень урокаў няма. Прыем
 schedule_no_lessons_hint = На гэты дзень урокі ў раскладзе не прызначаны
 subjects_title = Прадметы
 subjects_search = Знайсці прадмет або настаўніка
-subjects_empty = Спіс прадметаў пусты
-subjects_no_matches = Нічога не знойдзена
-subjects_empty_description = Дадзеныя з'явяцца пасля сінхранізацыі з электронным журналам.
-subjects_count_prefix = Усяго прадметаў
-subjects_try_search = Змяніце запыт і паспрабуйце зноў.
-subjects_sign_in_required = Увайдзіце, каб паглядзець спіс прадметаў
-subjects_loading = Загрузка…
 teachers_title = Настаўнікі
 teachers_search = Знайсці прадмет або настаўніка
 teachers_empty = Спіс настаўнікаў пусты

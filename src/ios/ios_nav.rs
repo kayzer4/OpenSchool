@@ -165,7 +165,7 @@ pub mod ios_impl {
             // declarative tree is rebuilt. Update the Settings item itself.
             let items: objc2::rc::Retained<objc2_foundation::NSArray<objc2_ui_kit::UITabBarItem>> =
                 unsafe { objc2::msg_send![tab_bar, items] };
-            if let Some(item) = items.iter().nth(4) {
+            if let Some(item) = items.iter().nth(3) {
                 let title = NSString::from_str(&crate::res::str::nav_settings().format());
                 item.setTitle(Some(&title));
             }
