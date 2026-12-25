@@ -96,15 +96,6 @@ fn subject_cards(state: AppState) -> impl Piece {
     let items_sig = move || state.subjects_teachers.get();
 
     column((
-        label(res::str::subjects_title())
-            .font(Font::Title3)
-            .bold()
-            .padding(Insets {
-                top: 20.0,
-                leading: PAD,
-                bottom: 8.0,
-                trailing: PAD,
-            }),
         when(
             move || !items_sig().is_empty(),
             move || {

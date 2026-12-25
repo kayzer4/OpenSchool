@@ -121,21 +121,6 @@ fn teachers_list(state: AppState) -> impl Piece {
             move || !groups_sig().is_empty(),
             move || {
                 column((
-                    label(move || {
-                        format!(
-                            "{}: {}",
-                            crate::res::str::teachers_count_prefix().format(),
-                            groups_sig().len()
-                        )
-                    })
-                    .font(Font::Caption)
-                    .secondary()
-                    .padding(Insets {
-                        top: 8.0,
-                        leading: 20.0,
-                        bottom: 8.0,
-                        trailing: 20.0,
-                    }),
                     each(
                         items(groups_sig, |teacher: &TeacherGroup| teacher.name.clone()),
                         move |slot| super::teacher_card::render(state, slot).any(),
