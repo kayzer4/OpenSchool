@@ -179,9 +179,16 @@ pub fn try_refresh_token() -> Option<String> {
     } else {
         match openschool_api::auth::refresh_access_token(&old_refresh) {
             Ok((access, refresh)) => Ok((access, refresh)),
-            Err(error) if error.is_unauthorized() => match remembered_login {
+            // A refresh request can surface an expired server-side session as
+            // a timeout or transport error instead of HTTP 401. When the user
+            // opted into remembering the login, retry with the stored account
+            // credentials for every refresh failure.
+            Err(error) => match remembered_login {
                 Some((username, password)) => {
-                    nslog::nslog("[Auth] refresh token rejected; starting full remembered sign-in");
+                    nslog::nslog(&format!(
+                        "[Auth] refresh failed ({}); starting full remembered sign-in",
+                        error.kind().code()
+                    ));
                     recovery_attempted = true;
                     openschool_api::auth::Auth::new()
                         .login_auto_blocking(&username, &password)
@@ -192,7 +199,6 @@ pub fn try_refresh_token() -> Option<String> {
                 }
                 None => Err(error),
             },
-            Err(error) => Err(error),
         }
     };
     match result {
