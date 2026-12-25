@@ -3,7 +3,7 @@
 use openschool_api::entities::SubjectWithTeacher;
 use std::collections::HashSet;
 
-pub(super) fn filter(teachers: &[SubjectWithTeacher], raw_query: &str) -> Vec<SubjectWithTeacher> {
+pub(crate) fn filter(teachers: &[SubjectWithTeacher], raw_query: &str) -> Vec<SubjectWithTeacher> {
     let query = raw_query.trim().to_lowercase();
     let mut seen = HashSet::new();
 

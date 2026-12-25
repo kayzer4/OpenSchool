@@ -287,6 +287,7 @@ fn install_title_button(controller: &UIViewController, bar: &UINavigationBar) {
 fn is_app_page_title(title: &str) -> bool {
     title == crate::res::str::diary_title().format()
         || title == crate::res::str::schedule_title().format()
+        || title == crate::res::str::subjects_title().format()
         || title == crate::res::str::teachers_title().format()
         || title == crate::res::str::settings_title().format()
 }

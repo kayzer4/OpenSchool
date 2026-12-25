@@ -1,4 +1,5 @@
-mod card;
+pub(crate) mod card;
 mod page;
-mod search;
+pub(crate) mod search;
+mod teacher_card;
 pub use page::*;

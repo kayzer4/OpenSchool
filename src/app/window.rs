@@ -279,6 +279,15 @@ fn schedule_tab() -> impl Piece {
     )
 }
 
+fn subjects_tab() -> impl Piece {
+    let path = Signal::new(Vec::<String>::new());
+    crate::components::header::page(
+        res::str::subjects_title(),
+        path,
+        crate::pages::subjects::render(),
+    )
+}
+
 fn teachers_tab() -> impl Piece {
     let path = Signal::new(Vec::<String>::new());
     crate::components::header::page(
@@ -304,6 +313,11 @@ fn render_nav_content(state: AppState, primary: bool) -> impl Piece {
             item(crate::Section::Schedule, res::str::nav_schedule())
                 .icon(res::vectors::tab_schedule)
                 .page(schedule_tab),
+        )
+        .items(
+            item(crate::Section::Subjects, res::str::nav_subjects())
+                .icon(res::vectors::tab_navigate)
+                .page(subjects_tab),
         )
         .items(
             item(crate::Section::Teachers, res::str::nav_teachers())

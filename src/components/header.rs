@@ -17,6 +17,7 @@ pub fn section_title(section: Section) -> String {
     match section {
         Section::Diary => res::str::diary_title().format(),
         Section::Schedule => res::str::schedule_title().format(),
+        Section::Subjects => res::str::subjects_title().format(),
         Section::Teachers => res::str::teachers_title().format(),
         Section::Settings => settings_title(),
         Section::Login => res::str::auth_username_title().format(),

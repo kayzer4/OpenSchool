@@ -4,7 +4,7 @@ use crate::app::AppState;
 use day::prelude::*;
 use openschool_api::entities::SubjectWithTeacher;
 
-pub(super) fn render(state: AppState, teacher: ItemSlot<SubjectWithTeacher, String>) -> impl Piece {
+pub(crate) fn render(state: AppState, teacher: ItemSlot<SubjectWithTeacher, String>) -> impl Piece {
     column((
         label(move || teacher.with(|entry| entry.subject_title.clone()))
             .font(Font::Headline)

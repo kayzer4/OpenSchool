@@ -165,7 +165,7 @@ pub mod ios_impl {
             // declarative tree is rebuilt. Update the Settings item itself.
             let items: objc2::rc::Retained<objc2_foundation::NSArray<objc2_ui_kit::UITabBarItem>> =
                 unsafe { objc2::msg_send![tab_bar, items] };
-            if let Some(item) = items.iter().nth(3) {
+            if let Some(item) = items.iter().nth(4) {
                 let title = NSString::from_str(&crate::res::str::nav_settings().format());
                 item.setTitle(Some(&title));
             }
@@ -281,7 +281,7 @@ pub mod ios_impl {
             // its old title can already be localized, so title-based
             // detection alone misses the real tab. Keep the semantic fallback
             // for future ordering changes, but use the stable declared index.
-            let is_settings = index == 3
+            let is_settings = index == 4
                 || matches!(title.as_str(), "Settings" | "Настройки" | "Налады")
                 || tab.viewController().as_ref().is_some_and(|vc| {
                     vc.title().is_some_and(|value| {
