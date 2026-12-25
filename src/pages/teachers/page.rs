@@ -13,7 +13,6 @@ pub(crate) struct TeacherGroup {
 pub fn render() -> impl Piece {
     let state = AppState::ambient();
     let refreshing = Signal::new(false);
-    let search = Signal::new(String::new());
     components::refresh::finish_when_load_settles(state, refreshing);
 
     zstack((pull_to_refresh(
@@ -48,7 +47,7 @@ pub fn render() -> impl Piece {
             ),
             when(
                 move || state.is_authenticated.get() && !state.teachers_loading.get(),
-                move || teachers_list(state, search),
+                move || teachers_list(state),
             ),
             spacer().frame(0.0, 16.0),
         ))),
@@ -62,18 +61,11 @@ pub fn render() -> impl Piece {
     .grow(Dimension::Both)
 }
 
-fn groups(state: AppState, query: &str) -> Vec<TeacherGroup> {
-    let query = query.trim().to_lowercase();
+fn groups(state: AppState) -> Vec<TeacherGroup> {
     let mut grouped = BTreeMap::<String, Vec<String>>::new();
     for entry in state.subjects_teachers.get() {
         let name = entry.teacher.trim();
         if name.is_empty() {
-            continue;
-        }
-        if !query.is_empty()
-            && !name.to_lowercase().contains(&query)
-            && !entry.subject_title.to_lowercase().contains(&query)
-        {
             continue;
         }
         let subjects = grouped.entry(name.to_owned()).or_default();
@@ -89,18 +81,10 @@ fn groups(state: AppState, query: &str) -> Vec<TeacherGroup> {
         .collect()
 }
 
-fn teachers_list(state: AppState, search: Signal<String>) -> impl Piece {
-    let groups_sig = move || groups(state, &search.get());
+fn teachers_list(state: AppState) -> impl Piece {
+    let groups_sig = move || groups(state);
 
     column((
-        text_field(search)
-            .placeholder(move || crate::res::str::teachers_search().format())
-            .padding(Insets {
-                top: 10.0,
-                leading: 16.0,
-                bottom: 10.0,
-                trailing: 16.0,
-            }),
         when(
             move || state.subjects_teachers.get().is_empty(),
             || column((

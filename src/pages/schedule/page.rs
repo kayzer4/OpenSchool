@@ -93,10 +93,7 @@ fn schedule_content(state: AppState) -> impl Piece {
 }
 
 fn subject_cards(state: AppState) -> impl Piece {
-    let search = Signal::new(String::new());
-    let items_sig = move || {
-        crate::pages::teachers::search::filter(&state.subjects_teachers.get(), &search.get())
-    };
+    let items_sig = move || state.subjects_teachers.get();
 
     column((
         label(res::str::subjects_title())
@@ -107,14 +104,6 @@ fn subject_cards(state: AppState) -> impl Piece {
                 leading: PAD,
                 bottom: 8.0,
                 trailing: PAD,
-            }),
-        text_field(search)
-            .placeholder(move || res::str::subjects_search().format())
-            .padding(Insets {
-                top: 8.0,
-                leading: 16.0,
-                bottom: 8.0,
-                trailing: 16.0,
             }),
         when(
             move || !items_sig().is_empty(),

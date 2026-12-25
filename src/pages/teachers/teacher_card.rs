@@ -5,7 +5,7 @@ use super::page::TeacherGroup;
 
 pub(super) fn render(_state: AppState, teacher: ItemSlot<TeacherGroup, String>) -> impl Piece {
     row((
-        vector(crate::res::vectors::teacher_avatar)
+        vector(crate::res::vectors::avatar)
             .frame(46.0, 46.0)
             .corner_radius(23.0),
         column((
