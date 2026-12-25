@@ -195,21 +195,22 @@ fn install_title_button(controller: &UIViewController, bar: &UINavigationBar) {
         // Update its configuration and animate the new intrinsic width instead of
         // leaving the old (usually English) capsule frame behind.
         if let Some(configuration) = button.configuration() {
+            if configuration.title().as_deref() == Some(title.as_ref()) {
+                return;
+            }
             configuration.setTitle(Some(&title));
             button.setConfiguration(Some(&configuration));
             let width = title.to_string().chars().count() as f64 * 9.0 + 56.0;
             let mut frame = button.frame();
+            let center_x = frame.origin.x + frame.size.width / 2.0;
             frame.size.width = width;
+            frame.origin.x = center_x - width / 2.0;
             let button = unsafe {
                 Retained::retain(button as *const UIButton as *mut UIButton)
             }.expect("title button is alive during layout");
             let animated_button = button.clone();
             let animations = block2::RcBlock::new(move || {
                 animated_button.setFrame(frame);
-                animated_button.superview().map(|parent| {
-                    parent.setNeedsLayout();
-                    parent.layoutIfNeeded();
-                });
             });
             UIView::animateWithDuration_delay_options_animations_completion(
                 0.22,
@@ -219,7 +220,6 @@ fn install_title_button(controller: &UIViewController, bar: &UINavigationBar) {
                 None,
                 mtm,
             );
-            button.setNeedsLayout();
         }
         return;
     }
