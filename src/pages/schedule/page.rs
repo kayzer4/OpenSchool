@@ -69,11 +69,11 @@ pub fn render() -> impl Piece {
 fn schedule_content(state: AppState) -> impl Piece {
     column((
         when(
-            move || !state.timetable_days.get().is_empty(),
-            move || crate::pages::diary::rebuild_on_class_change(move || day_pager(state)),
+            move || !state.subjects_teachers.get().is_empty(),
+            move || subject_cards(state),
         ),
         when(
-            move || state.timetable_days.get().is_empty(),
+            move || state.subjects_teachers.get().is_empty(),
             || {
                 label(res::str::schedule_empty())
                     .font(Font::Body)
@@ -86,10 +86,6 @@ fn schedule_content(state: AppState) -> impl Piece {
                         trailing: PAD,
                     })
             },
-        ),
-        when(
-            move || !state.subjects_teachers.get().is_empty(),
-            move || subject_cards(state),
         ),
     ))
     .spacing(0.0)
