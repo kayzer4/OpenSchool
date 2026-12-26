@@ -5,7 +5,8 @@ use super::page::TeacherGroup;
 
 pub(super) fn render(_state: AppState, teacher: ItemSlot<TeacherGroup, String>) -> impl Piece {
     row((
-        vector(crate::res::vectors::avatar)
+        when(day::dark_mode, || vector(crate::res::vectors::avatar_dark))
+            .otherwise(|| vector(crate::res::vectors::avatar_light))
             .frame(46.0, 46.0)
             .corner_radius(23.0),
         column((

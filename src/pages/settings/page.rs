@@ -329,7 +329,8 @@ where
 
 fn profile_header(state: AppState) -> impl Piece {
     row((
-        vector(res::vectors::avatar)
+        when(day::dark_mode, || vector(res::vectors::avatar_dark))
+            .otherwise(|| vector(res::vectors::avatar_light))
             .frame(52.0, 52.0)
             .corner_radius(26.0),
         column((
