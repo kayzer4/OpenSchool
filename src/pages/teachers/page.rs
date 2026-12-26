@@ -1,6 +1,7 @@
 use crate::app::AppState;
 use crate::components;
 use day::prelude::*;
+use day::pullrefresh::pull_to_refresh;
 use std::collections::BTreeMap;
 
 #[derive(Clone)]
@@ -11,7 +12,10 @@ pub(crate) struct TeacherGroup {
 
 pub fn render() -> impl Piece {
     let state = AppState::ambient();
-    zstack((
+    let refreshing = Signal::new(false);
+    components::refresh::finish_when_load_settles(state, refreshing);
+    zstack((pull_to_refresh(
+        refreshing,
         scroll(column((
             crate::components::child_context::child_switcher(state),
             when(
@@ -50,7 +54,12 @@ pub fn render() -> impl Piece {
             ),
             spacer().frame(0.0, 16.0),
         ))),
-    ))
+    )
+    .on_refresh(move || {
+        let state = AppState::ambient();
+        components::refresh::reload_diary(state, refreshing);
+        refreshing.set(false);
+    }),))
     .align(Alignment::TopLeading)
     .grow(Dimension::Both)
 }

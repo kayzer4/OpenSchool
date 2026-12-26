@@ -3,13 +3,17 @@ use crate::app::AppState;
 use crate::components;
 use crate::res;
 use day::prelude::*;
+use day::pullrefresh::pull_to_refresh;
 use openschool_api::entities::SubjectWithTeacher;
 
 const PAD: f64 = 16.0;
 
 pub fn render() -> impl Piece {
     let state = AppState::ambient();
-    zstack((
+    let refreshing = Signal::new(false);
+    components::refresh::finish_when_load_settles(state, refreshing);
+    zstack((pull_to_refresh(
+        refreshing,
         scroll(
             column((
                 crate::components::child_context::child_switcher(state),
@@ -54,7 +58,15 @@ pub fn render() -> impl Piece {
             .spacing(0.0)
             .grow(Dimension::Both),
         ),
-    ))
+    )
+    .on_refresh(move || {
+        let state = AppState::ambient();
+        components::refresh::reload_diary(state, refreshing);
+        // The page spinner is the only loading indicator. The pull control is
+        // used for its gesture and starts the reload without keeping a second
+        // spinner on screen.
+        refreshing.set(false);
+    }),))
     .align(Alignment::TopLeading)
     .grow(Dimension::Both)
 }
