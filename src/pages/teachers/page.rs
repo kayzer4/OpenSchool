@@ -1,7 +1,6 @@
 use crate::app::AppState;
 use crate::components;
 use day::prelude::*;
-use day::pullrefresh::pull_to_refresh;
 use std::collections::BTreeMap;
 
 #[derive(Clone)]
@@ -12,11 +11,7 @@ pub(crate) struct TeacherGroup {
 
 pub fn render() -> impl Piece {
     let state = AppState::ambient();
-    let refreshing = Signal::new(false);
-    components::refresh::finish_when_load_settles(state, refreshing);
-
-    zstack((pull_to_refresh(
-        refreshing,
+    zstack((
         scroll(column((
             crate::components::child_context::child_switcher(state),
             when(
@@ -32,7 +27,9 @@ pub fn render() -> impl Piece {
                 .grow(Dimension::Both),
             ),
             when(
-                move || state.is_authenticated.get() && state.teachers_loading.get(),
+                move || state.is_authenticated.get()
+                    && state.teachers_loading.get()
+                    && state.subjects_teachers.get().is_empty(),
                 move || {
                     column((
                         spacer(),
@@ -42,21 +39,18 @@ pub fn render() -> impl Piece {
                             .secondary(),
                         spacer(),
                     ))
+                    .align(HAlign::Center)
                     .grow(Dimension::Both)
                 },
             ),
             when(
-                move || state.is_authenticated.get() && !state.teachers_loading.get(),
+                move || state.is_authenticated.get()
+                    && (!state.teachers_loading.get() || !state.subjects_teachers.get().is_empty()),
                 move || teachers_list(state),
             ),
             spacer().frame(0.0, 16.0),
         ))),
-    )
-    .on_refresh(move || {
-        let state = AppState::ambient();
-        components::refresh::reload_diary(state, refreshing);
-    })
-    .grow(Dimension::Both),))
+    ))
     .align(Alignment::TopLeading)
     .grow(Dimension::Both)
 }

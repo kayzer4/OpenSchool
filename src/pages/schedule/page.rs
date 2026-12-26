@@ -3,18 +3,13 @@ use crate::app::AppState;
 use crate::components;
 use crate::res;
 use day::prelude::*;
-use day::pullrefresh::pull_to_refresh;
 use openschool_api::entities::SubjectWithTeacher;
 
 const PAD: f64 = 16.0;
 
 pub fn render() -> impl Piece {
     let state = AppState::ambient();
-    let refreshing = Signal::new(false);
-    components::refresh::finish_when_load_settles(state, refreshing);
-
-    zstack((pull_to_refresh(
-        refreshing,
+    zstack((
         scroll(
             column((
                 crate::components::child_context::child_switcher(state),
@@ -33,7 +28,9 @@ pub fn render() -> impl Piece {
                     },
                 ),
                 when(
-                    move || state.is_authenticated.get() && state.schedule_loading.get(),
+                    move || state.is_authenticated.get()
+                        && state.schedule_loading.get()
+                        && state.subjects_teachers.get().is_empty(),
                     move || {
                         column((
                             spacer(),
@@ -48,7 +45,8 @@ pub fn render() -> impl Piece {
                     },
                 ),
                 when(
-                    move || state.is_authenticated.get() && !state.schedule_loading.get(),
+                    move || state.is_authenticated.get()
+                        && (!state.schedule_loading.get() || !state.subjects_teachers.get().is_empty()),
                     move || schedule_content(state),
                 ),
                 spacer().frame(0.0, 16.0),
@@ -56,12 +54,7 @@ pub fn render() -> impl Piece {
             .spacing(0.0)
             .grow(Dimension::Both),
         ),
-    )
-    .on_refresh(move || {
-        let state = AppState::ambient();
-        components::refresh::reload_diary(state, refreshing);
-    })
-    .grow(Dimension::Both),))
+    ))
     .align(Alignment::TopLeading)
     .grow(Dimension::Both)
 }
