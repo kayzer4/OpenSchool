@@ -248,7 +248,13 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
 
     let indicator = spacer()
         .frame(SEGMENT - 6.0, PILL_HEIGHT)
-        .background(accent)
+        .background(move || {
+            if day::dark_mode() {
+                Color::rgba(1.0, 1.0, 1.0, 0.16)
+            } else {
+                Color::rgba(1.0, 1.0, 1.0, 0.96)
+            }
+        })
         .corner_radius(13.0)
         .translation(selected_offset, 0.0)
         .animation(AnimSpec::ease_out(220));
@@ -258,9 +264,19 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
         // welcome action remains the first native button in the tree (the
         // keyboard/layout contract relies on that ordering).  The whole fixed
         // segment is tappable, including its empty padding.
+        let is_selected = move || role.get() == selected;
         label(title)
             .font(Font::Subheadline)
             .bold()
+            .color(move || {
+                if is_selected() {
+                    accent
+                } else if day::dark_mode() {
+                    Color::rgba(1.0, 1.0, 1.0, 0.72)
+                } else {
+                    Color::rgba(0.0, 0.0, 0.0, 0.62)
+                }
+            })
             .align(TextAlign::Center)
             .on_tap(move || {
                 crate::app::preferences::haptics::tick();

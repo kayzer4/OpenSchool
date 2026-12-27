@@ -3,7 +3,7 @@ use crate::res;
 use day::prelude::*;
 
 /// Shared profile avatar. The circle follows the current theme and the SVG
-/// silhouette follows the user's accent color.
+/// artwork follows the user's accent color.
 pub fn render(state: AppState, size: f64) -> impl Piece {
     zstack((
         spacer()
@@ -16,7 +16,7 @@ pub fn render(state: AppState, size: f64) -> impl Piece {
                 }
             })
             .corner_radius(size / 2.0),
-        vector(res::vectors::app_mark)
+        vector(res::vectors::avatar)
             .frame(size, size)
             .tint(move || Color::hex(state.accent_color.get()))
             .any(),
