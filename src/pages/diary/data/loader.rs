@@ -34,7 +34,15 @@ pub(crate) fn fetch_all(
     selected: usize,
     stored_profile: &str,
 ) -> Result<Loaded, String> {
-    let mut client = blocking::build_client(token).map_err(String::from)?;
+    // The initial diary load can happen before the minute-based background
+    // refresh wakes up. Never send an already-expired access token on that
+    // first request; recover the remembered session first.
+    let active_token = if auth::token_is_expiring(token) {
+        auth::try_refresh_token().ok_or("auth.session_refresh_failed")?
+    } else {
+        token.to_string()
+    };
+    let mut client = blocking::build_client(&active_token).map_err(String::from)?;
     let user = match blocking::get_user_me(&client) {
         Ok(user) => user,
         Err(error) if error.is_unauthorized() => {

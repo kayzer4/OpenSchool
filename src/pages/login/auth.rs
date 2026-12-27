@@ -5,7 +5,8 @@ use openschool_api::auth::{Auth, ParentLoginResult, Token};
 use super::AuthRole;
 pub use super::session::{
     ensure_account_id, get_stored_ids, get_token, has_stored_credentials, logout_keys, save_token,
-    start_background_refresh, stop_background_refresh, store_ids, try_refresh_token,
+    start_background_refresh, stop_background_refresh, store_ids, token_is_expiring,
+    try_refresh_token,
 };
 use super::session::{persist_tokens, remember_user};
 

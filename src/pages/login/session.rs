@@ -153,14 +153,7 @@ pub fn try_refresh_token() -> Option<String> {
         };
         let access_expired = secure::load(TOKEN_KEY)
             .as_deref()
-            .and_then(openschool_api::auth::extract_token_exp)
-            .is_some_and(|expiry| {
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|duration| duration.as_secs())
-                    .unwrap_or(0);
-                expiry <= now.saturating_add(TOKEN_REFRESH_LEEWAY)
-            });
+            .is_some_and(token_is_expiring);
         (
             old_refresh,
             secure::load(ACCOUNT_KEY),
@@ -294,6 +287,15 @@ static BG_REFRESH_ENABLED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 const TOKEN_REFRESH_LEEWAY: u64 = 5 * 60;
 const FALLBACK_REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(55 * 60);
+
+pub fn token_is_expiring(token: &str) -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    openschool_api::auth::extract_token_exp(token)
+        .is_some_and(|expiry| expiry <= now.saturating_add(TOKEN_REFRESH_LEEWAY))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RefreshReason {
