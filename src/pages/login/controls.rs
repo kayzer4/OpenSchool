@@ -216,7 +216,11 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
 }
 
 fn role_selector(role: Signal<AuthRole>) -> impl Piece {
-    let accent = AppState::ambient().accent_color;
+    // Read the process-wide preference instead of requiring an AppState
+    // ambient scope.  The welcome screen is also mounted by layout tests
+    // outside a window scope, and the color preference is already kept in the
+    // shared atomic color store.
+    let accent = crate::app::preferences::colors::primary();
     // Keep the control compact and give every segment the same hit area.  The
     // fixed geometry also keeps the indicator from jumping when the locale
     // changes and a translated title has a different intrinsic width.
@@ -232,16 +236,21 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
 
     let indicator = spacer()
         .frame(SEGMENT - 6.0, PILL_HEIGHT)
-        .background(move || Color::hex(accent.get()))
+        .background(accent)
         .corner_radius(13.0)
         .translation(selected_offset, 0.0)
         .animation(AnimSpec::ease_out(220));
 
     let option = |selected: AuthRole, title: String| {
-        button(title)
-            .plain()
-            .selected(move || role.get() == selected)
-            .action(move || {
+        // These are gesture-backed segments rather than native buttons so the
+        // welcome action remains the first native button in the tree (the
+        // keyboard/layout contract relies on that ordering).  The whole fixed
+        // segment is tappable, including its empty padding.
+        label(title)
+            .font(Font::Subheadline)
+            .bold()
+            .align(TextAlign::Center)
+            .on_tap(move || {
                 crate::app::preferences::haptics::tick();
                 role.set(selected);
             })
