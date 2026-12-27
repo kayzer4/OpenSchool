@@ -67,7 +67,11 @@ fn decode_auth_json<T: serde::de::DeserializeOwned>(
     let status = resp.status();
     let body = read_auth_body(resp, context)?;
     if !status.is_success() {
-        return Err(ApiError::from_status(status.as_u16(), &body));
+        let error = ApiError::from_status(status.as_u16(), &body);
+        return Err(ApiError::new(
+            error.kind(),
+            format!("{context}: {}", error.detail()),
+        ));
     }
     serde_json::from_str(&body)
         .map_err(|error| {
@@ -278,6 +282,8 @@ impl Auth {
         let data_url = blocking::validate_and_build_url(&endpoints::data_for_login(&uuid))?;
         let resp6 = client
             .get(data_url)
+            .header("Accept", "application/json")
+            .header("Referer", "https://diary.e-schools.by/")
             .send()
             .map_err(|e| ApiError::from_reqwest("login step 6", &e))?;
         let login_data: serde_json::Value = decode_auth_json(resp6, "login step 6 json")?;
