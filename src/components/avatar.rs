@@ -16,7 +16,7 @@ pub fn render(state: AppState, size: f64) -> impl Piece {
                 }
             })
             .corner_radius(size / 2.0),
-        vector(res::vectors::avatar)
+        vector(res::vectors::app_mark)
             .frame(size, size)
             .tint(move || Color::hex(state.accent_color.get()))
             .any(),
