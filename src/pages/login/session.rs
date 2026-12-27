@@ -244,6 +244,62 @@ pub fn try_refresh_token() -> Option<String> {
     }
 }
 
+/// Performs a full credential login without trying the possibly revoked
+/// refresh token first. This is used after an authenticated API request gets
+/// HTTP 403, which means the server rejected the current session.
+pub fn force_remembered_sign_in() -> Option<String> {
+    let _refresh = REFRESH_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    {
+        let last_failure = LAST_REFRESH_FAILURE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if last_failure.is_some_and(|at| at.elapsed() < REFRESH_FAILURE_COOLDOWN) {
+            return None;
+        }
+    }
+    let credentials = {
+        let _store = TOKEN_STORE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match (secure::load(USERNAME_KEY), secure::load(PASSWORD_KEY)) {
+            (Some(username), Some(password)) if !username.is_empty() && !password.is_empty() => {
+                Some((username, password))
+            }
+            _ => None,
+        }
+    }?;
+    nslog::nslog("[Auth] server rejected session; starting full remembered sign-in");
+    match openschool_api::auth::Auth::new().login_auto_blocking(&credentials.0, &credentials.1) {
+        Ok(token) if persist_tokens(&token).is_ok() && ensure_account_id() => {
+            *LAST_REFRESH_FAILURE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+            nslog::nslog("[Auth] full remembered sign-in succeeded");
+            Some(token.access_token)
+        }
+        Ok(_) => {
+            *LAST_REFRESH_FAILURE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::time::Instant::now());
+            nslog::nslog("[Auth] full remembered sign-in failed: secure storage");
+            None
+        }
+        Err(error) => {
+            *LAST_REFRESH_FAILURE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::time::Instant::now());
+            nslog::nslog(&format!(
+                "[Auth] full remembered sign-in failed: {} ({})",
+                error.kind().code(),
+                error.detail()
+            ));
+            None
+        }
+    }
+}
+
 pub fn get_token() -> Option<String> {
     secure::load(TOKEN_KEY)
 }

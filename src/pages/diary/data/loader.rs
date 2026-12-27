@@ -54,6 +54,12 @@ pub(crate) fn fetch_all(
             client = blocking::build_client(&token).map_err(String::from)?;
             blocking::get_user_me(&client)?
         }
+        Err(error) if error.kind() == openschool_api::ApiErrorKind::Forbidden => {
+            crate::ios::nslog::nslog("[Auth] authenticated request returned 403; forcing full sign-in");
+            let token = auth::force_remembered_sign_in().ok_or("auth.session_refresh_failed")?;
+            client = blocking::build_client(&token).map_err(String::from)?;
+            blocking::get_user_me(&client)?
+        }
         Err(error) => return Err(error.to_string()),
     };
 

@@ -4,7 +4,8 @@ use crate::ios::nslog;
 use openschool_api::auth::{Auth, ParentLoginResult, Token};
 use super::AuthRole;
 pub use super::session::{
-    ensure_account_id, get_stored_ids, get_token, has_stored_credentials, logout_keys, save_token,
+    ensure_account_id, force_remembered_sign_in, get_stored_ids, get_token,
+    has_stored_credentials, logout_keys, save_token,
     start_background_refresh, stop_background_refresh, store_ids, token_is_expiring,
     try_refresh_token,
 };
