@@ -24,7 +24,7 @@ const ACCOUNT_KEY: &str = "auth.account_id";
 static TOKEN_STORE: Mutex<()> = Mutex::new(());
 static REFRESH_LOCK: Mutex<()> = Mutex::new(());
 static LAST_REFRESH_FAILURE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
-const REFRESH_FAILURE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(30);
+const REFRESH_FAILURE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 pub(super) fn persist_tokens(token: &Token) -> Result<(), String> {
     let _lock = TOKEN_STORE
