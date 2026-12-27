@@ -178,6 +178,18 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
             }),
         spacer().height(18.0),
         role_selector(role),
+        spacer().height(6.0),
+        when(
+            move || role.get() == AuthRole::Teacher,
+            move || {
+                label(res::str::auth_teacher_development())
+                    .font(Font::Subheadline)
+                    .secondary()
+                    .align(TextAlign::Center)
+                    .any()
+            },
+        )
+        .otherwise(|| spacer().height(0.0).any()),
         spacer().grow(Dimension::Both),
         row((
             spacer().grow(Dimension::Both),
@@ -187,7 +199,7 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
         spacer().grow(Dimension::Both),
         auth_keyboard_dock(auth_action_button(
             res::str::auth_start(),
-            || true,
+            move || role.get() != AuthRole::Teacher,
             on_start,
         )),
     ))

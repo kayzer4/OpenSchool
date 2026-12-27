@@ -246,4 +246,5 @@ permission_notifications = Каб паведамляць пра змены ад�
 auth_role_student = Вучань
 auth_role_parent = Бацька
 auth_role_teacher = Настаўнік
+auth_teacher_development = У распрацоўцы
 auth_teacher_unavailable = Уваход для настаўнікаў пакуль недаступны
