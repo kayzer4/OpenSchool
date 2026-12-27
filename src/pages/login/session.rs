@@ -23,6 +23,8 @@ const ACCOUNT_KEY: &str = "auth.account_id";
 
 static TOKEN_STORE: Mutex<()> = Mutex::new(());
 static REFRESH_LOCK: Mutex<()> = Mutex::new(());
+static LAST_REFRESH_FAILURE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+const REFRESH_FAILURE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(30);
 
 pub(super) fn persist_tokens(token: &Token) -> Result<(), String> {
     let _lock = TOKEN_STORE
@@ -121,6 +123,14 @@ pub fn try_refresh_token() -> Option<String> {
     let _refresh = REFRESH_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    {
+        let last_failure = LAST_REFRESH_FAILURE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if last_failure.is_some_and(|at| at.elapsed() < REFRESH_FAILURE_COOLDOWN) {
+            return None;
+        }
+    }
     let (old_refresh, account, remembered_login, access_expired) = {
         let _store = TOKEN_STORE
             .lock()
@@ -203,6 +213,9 @@ pub fn try_refresh_token() -> Option<String> {
     };
     match result {
         Ok((access, refresh)) => {
+            *LAST_REFRESH_FAILURE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
             let _store = TOKEN_STORE
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -218,13 +231,21 @@ pub fn try_refresh_token() -> Option<String> {
             Some(access)
         }
         Err(error) => {
+            *LAST_REFRESH_FAILURE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::time::Instant::now());
             if recovery_attempted {
                 nslog::nslog(&format!(
-                    "[Auth] remembered sign-in failed: {}",
-                    error.kind().code()
+                    "[Auth] remembered sign-in failed: {} ({})",
+                    error.kind().code(),
+                    error.detail()
                 ));
             }
-            nslog::nslog(&format!("[Auth] refresh failed: {}", error.kind().code()));
+            nslog::nslog(&format!(
+                "[Auth] refresh failed: {} ({})",
+                error.kind().code(),
+                error.detail()
+            ));
             None
         }
     }
