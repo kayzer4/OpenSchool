@@ -37,7 +37,14 @@ pub(crate) fn fetch_all(
     let mut client = blocking::build_client(token).map_err(String::from)?;
     let user = match blocking::get_user_me(&client) {
         Ok(user) => user,
-        Err(error) if error.is_unauthorized() => {
+        Err(error)
+            if error.is_unauthorized()
+                || error.kind() == openschool_api::ApiErrorKind::Forbidden =>
+        {
+            crate::ios::nslog::nslog(&format!(
+                "[Auth] authenticated request rejected ({}); attempting session recovery",
+                error.kind().code()
+            ));
             let token = auth::try_refresh_token().ok_or("auth.session_refresh_failed")?;
             client = blocking::build_client(&token).map_err(String::from)?;
             blocking::get_user_me(&client)?
