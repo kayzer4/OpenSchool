@@ -5,10 +5,7 @@ use super::page::TeacherGroup;
 
 pub(super) fn render(_state: AppState, teacher: ItemSlot<TeacherGroup, String>) -> impl Piece {
     row((
-        when(day::dark_mode, || vector(crate::res::vectors::avatar_dark))
-            .otherwise(|| vector(crate::res::vectors::avatar_light))
-            .frame(46.0, 46.0)
-            .corner_radius(23.0),
+        crate::components::avatar::render(_state, 46.0),
         column((
             label(move || teacher.with(|entry| entry.name.clone()))
                 .font(Font::Headline)

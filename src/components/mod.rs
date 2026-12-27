@@ -1,4 +1,5 @@
 pub mod blur;
+pub mod avatar;
 pub mod bottom_sheet;
 pub mod centered_wrap;
 pub mod child_context;
