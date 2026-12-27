@@ -64,9 +64,18 @@ fn decode_auth_json<T: serde::de::DeserializeOwned>(
     resp: reqwest::blocking::Response,
     context: &str,
 ) -> ApiResult<T> {
+    let status = resp.status();
     let body = read_auth_body(resp, context)?;
+    if !status.is_success() {
+        return Err(ApiError::from_status(status.as_u16(), &body));
+    }
     serde_json::from_str(&body)
-        .map_err(|error| ApiError::new(ApiErrorKind::Parse, format!("{context}: {error}")))
+        .map_err(|error| {
+            ApiError::new(
+                ApiErrorKind::Parse,
+                format!("{context}: {error}; body: {}", preview(&body, 240)),
+            )
+        })
 }
 
 pub struct Auth;
