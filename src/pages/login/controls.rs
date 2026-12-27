@@ -217,31 +217,56 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
 
 fn role_selector(role: Signal<AuthRole>) -> impl Piece {
     let accent = AppState::ambient().accent_color;
-    let option = |selected: AuthRole, title: String| {
-        let is_selected = move || role.get() == selected;
-        button(title)
-            .action(move || role.set(selected))
-            .padding(Insets { top: 10.0, leading: 12.0, bottom: 10.0, trailing: 12.0 })
-            .corner_radius(14.0)
-            .background(move || {
-                if is_selected() {
-                    Color::hex(accent.get())
-                } else if day::dark_mode() {
-                    Color::rgba(1.0, 1.0, 1.0, 0.07)
-                } else {
-                    Color::rgba(0.0, 0.0, 0.0, 0.04)
-                }
-            })
+    // Keep the control compact and give every segment the same hit area.  The
+    // fixed geometry also keeps the indicator from jumping when the locale
+    // changes and a translated title has a different intrinsic width.
+    const SEGMENT: f64 = 102.0;
+    const TRACK_HEIGHT: f64 = 48.0;
+    const PILL_HEIGHT: f64 = 40.0;
+
+    let selected_offset = move || match role.get() {
+        AuthRole::Student => -SEGMENT,
+        AuthRole::Parent => 0.0,
+        AuthRole::Teacher => SEGMENT,
     };
-    row((
-        option(AuthRole::Student, res::str::auth_role_student().format()),
-        option(AuthRole::Parent, res::str::auth_role_parent().format()),
-        option(AuthRole::Teacher, res::str::auth_role_teacher().format()),
+
+    let indicator = spacer()
+        .frame(SEGMENT - 6.0, PILL_HEIGHT)
+        .background(move || Color::hex(accent.get()))
+        .corner_radius(13.0)
+        .translation(selected_offset, 0.0)
+        .animation(AnimSpec::ease_out(220));
+
+    let option = |selected: AuthRole, title: String| {
+        button(title)
+            .plain()
+            .selected(move || role.get() == selected)
+            .action(move || {
+                crate::app::preferences::haptics::tick();
+                role.set(selected);
+            })
+            .frame(SEGMENT, PILL_HEIGHT)
+    };
+
+    zstack((
+        indicator,
+        row((
+            option(AuthRole::Student, res::str::auth_role_student().format()),
+            option(AuthRole::Parent, res::str::auth_role_parent().format()),
+            option(AuthRole::Teacher, res::str::auth_role_teacher().format()),
+        ))
+        .spacing(0.0),
     ))
-    .spacing(6.0)
-    .padding(Insets { top: 4.0, leading: 6.0, bottom: 4.0, trailing: 6.0 })
-    .background(move || if day::dark_mode() { Color::rgba(1.0, 1.0, 1.0, 0.05) } else { Color::rgba(0.0, 0.0, 0.0, 0.035) })
-    .corner_radius(18.0)
+    .frame(SEGMENT * 3.0, TRACK_HEIGHT)
+    .padding(Insets { top: 4.0, leading: 0.0, bottom: 4.0, trailing: 0.0 })
+    .background(move || {
+        if day::dark_mode() {
+            Color::rgba(1.0, 1.0, 1.0, 0.08)
+        } else {
+            Color::rgba(0.0, 0.0, 0.0, 0.055)
+        }
+    })
+    .corner_radius(16.0)
 }
 
 pub(super) fn native_auth_input(

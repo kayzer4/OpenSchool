@@ -42,7 +42,7 @@ fn finish_login(state: AppState, token: Token, username: &str, password: &str, r
     state.is_authenticated.set(true);
 }
 
-pub fn login(
+pub(super) fn login(
     state: AppState,
     username: &str,
     password: &str,
