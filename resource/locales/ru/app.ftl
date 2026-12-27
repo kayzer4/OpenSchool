@@ -243,3 +243,7 @@ diagnostics_close = ✕ Закрыть
 
 permission_biometrics = Для входа в приложение
 permission_notifications = Чтобы сообщать об изменении оценок
+auth_role_student = Ученик
+auth_role_parent = Родитель
+auth_role_teacher = Учитель
+auth_teacher_unavailable = Вход для учителей пока недоступен

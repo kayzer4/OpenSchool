@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::login::AuthRole;
 
 #[derive(Clone, Copy)]
 pub(super) struct AuthState {
@@ -10,6 +11,7 @@ pub(super) struct AuthState {
     pub(super) remember: Signal<bool>,
     pub(super) error_local: Signal<String>,
     pub(super) settings_revision: Signal<u64>,
+    pub(super) role: Signal<AuthRole>,
 }
 
 pub(super) fn get_auth_state() -> AuthState {
@@ -30,6 +32,7 @@ pub(super) fn get_auth_state() -> AuthState {
                 remember: Signal::global(true),
                 error_local: Signal::global(String::new()),
                 settings_revision: Signal::global(0),
+                role: Signal::global(AuthRole::Student),
             };
             *b = Some(s);
             s
@@ -48,6 +51,7 @@ pub fn reset_auth_flow() {
         auth.password.set(String::new());
         auth.error_local.set(String::new());
         auth.remember.set(true);
+        auth.role.set(AuthRole::Student);
         auth.path.set(Vec::new());
     });
 }
@@ -93,6 +97,7 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
     let username_focused = auth.username_focused;
     let password_focused = auth.password_focused;
     let remember = auth.remember;
+    let role = auth.role;
     let error_local = auth.error_local;
     crate::components::notice::bind_error(state, error_local, error_notice);
 
@@ -143,7 +148,7 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
             error_local.set(String::new());
             state.error_msg.set(String::new());
             crate::app::preferences::haptics::pop();
-            crate::pages::login::auth::login(state, &u, &p, r);
+            crate::pages::login::auth::login(state, &u, &p, r, role.get_untracked());
         }
     };
 

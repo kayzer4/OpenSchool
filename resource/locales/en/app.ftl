@@ -249,3 +249,7 @@ diagnostics_close = ✕ Close
 
 permission_biometrics = Use biometrics to unlock your account
 permission_notifications = To notify you when grades change
+auth_role_student = Student
+auth_role_parent = Parent
+auth_role_teacher = Teacher
+auth_teacher_unavailable = Teacher sign-in is not available yet

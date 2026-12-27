@@ -2,7 +2,7 @@ use crate::app::AppState;
 use crate::app::data::session as app_session;
 use crate::ios::nslog;
 use openschool_api::auth::{Auth, ParentLoginResult, Token};
-
+use super::AuthRole;
 pub use super::session::{
     ensure_account_id, get_stored_ids, get_token, has_stored_credentials, logout_keys, save_token,
     start_background_refresh, stop_background_refresh, store_ids, try_refresh_token,
@@ -42,13 +42,24 @@ fn finish_login(state: AppState, token: Token, username: &str, password: &str, r
     state.is_authenticated.set(true);
 }
 
-pub fn login(state: AppState, username: &str, password: &str, remember: bool) {
+pub fn login(
+    state: AppState,
+    username: &str,
+    password: &str,
+    remember: bool,
+    role: AuthRole,
+) {
     app_session::invalidate();
     let ticket = app_session::ticket();
     crate::pages::diary::data::clear_data(state);
     state.loading.set(true);
     let username = username.to_string();
     let password = password.to_string();
+    if role == AuthRole::Teacher {
+        state.loading.set(false);
+        state.error_msg.set(crate::res::str::auth_teacher_unavailable().format());
+        return;
+    }
     // A panic in the sign-in flow must not leave the action button spinning
     // forever, so the worker reports it and the spinner is settled here.
     let panic_ticket = ticket;
@@ -56,21 +67,12 @@ pub fn login(state: AppState, username: &str, password: &str, remember: bool) {
         "login",
         move || {
             let auth = Auth::new();
-            let numeric = !username.is_empty() && username.chars().all(|c| c.is_ascii_digit());
-            let result = if numeric {
-                auth.login_parent_with_status_blocking(&username, &password)
-                    .or_else(|parent_error| {
-                        auth.login_student_blocking(&username, &password)
-                            .map(ParentLoginResult::Success)
-                            .map_err(|_| parent_error)
-                    })
-            } else {
-                auth.login_student_blocking(&username, &password)
-                    .map(ParentLoginResult::Success)
-                    .or_else(|student_error| {
-                        auth.login_parent_with_status_blocking(&username, &password)
-                            .map_err(|_| student_error)
-                    })
+            let result = match role {
+                AuthRole::Parent => auth.login_parent_with_status_blocking(&username, &password),
+                AuthRole::Student => auth
+                    .login_student_blocking(&username, &password)
+                    .map(ParentLoginResult::Success),
+                AuthRole::Teacher => unreachable!(),
             };
             ticket.publish(move |state| match result {
                 Ok(ParentLoginResult::Success(token)) => {
