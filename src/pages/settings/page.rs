@@ -287,6 +287,7 @@ fn language_detail_row() -> impl Piece {
                 value.clone()
             };
             set_locale(&locale);
+            crate::app::preferences::colors::reapply_saved_appearance();
         },
     );
     detail_choice_row(

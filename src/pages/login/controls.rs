@@ -131,15 +131,7 @@ pub(super) fn choose_auth_language(locale: &'static str) {
     crate::ios::autofill::sync_values();
     day::prefs::set(crate::LOCALE_KEY, locale);
     set_locale(locale);
-    let appearance = match day::prefs::get(crate::THEME_KEY).as_deref() {
-        Some("light") => Some(false),
-        Some("dark") => Some(true),
-        _ => None,
-    };
-    day::set_appearance(appearance);
-    crate::app::preferences::colors::apply_platform_tint(
-        crate::app::preferences::colors::accent_hex(),
-    );
+    crate::app::preferences::colors::reapply_saved_appearance();
     get_auth_state()
         .settings_revision
         .update(|revision| *revision += 1);
@@ -241,9 +233,14 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
     let piece = {
         use day_uikit::UiKitExt;
         piece.uikit(move |view, _class, _mtm| {
-            view.setBackgroundColor(Some(&objc2_ui_kit::UIColor::systemBackgroundColor()));
+            let background = if auth_dark_theme() {
+                objc2_ui_kit::UIColor::blackColor()
+            } else {
+                objc2_ui_kit::UIColor::whiteColor()
+            };
+            view.setBackgroundColor(Some(&background));
             if let Some(w) = view.window() {
-                w.setBackgroundColor(Some(&objc2_ui_kit::UIColor::systemBackgroundColor()));
+                w.setBackgroundColor(Some(&background));
             }
         })
     };

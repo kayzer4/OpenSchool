@@ -159,19 +159,7 @@ fn window_shell(primary: bool) -> impl Piece {
                         // title is created from the new locale.
                         state.tabs_revision.update(|revision| *revision += 1);
                         crate::pages::login::refresh_theme_after_locale();
-                        crate::app::preferences::colors::apply_platform_tint(
-                            crate::app::preferences::colors::accent_hex(),
-                        );
-                        #[cfg(feature = "uikit")]
-                        {
-                            crate::ios::ios_nav::ios_impl::refresh_settings_navigation();
-                            day::reactive::on_main_delayed(120, || {
-                                crate::ios::ios_nav::ios_impl::refresh_settings_navigation();
-                            });
-                            day::reactive::on_main_delayed(500, || {
-                                crate::ios::ios_nav::ios_impl::refresh_settings_navigation();
-                            });
-                        }
+                        crate::app::preferences::colors::reapply_saved_appearance();
                     }
                 },
             );
