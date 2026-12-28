@@ -69,7 +69,6 @@ pub fn apply_platform_tint(hex: u32) {
                 > = objc2::msg_send![&*sc, windows];
                 if let Some(win_arr) = windows {
                     for win in win_arr.iter() {
-                        let _: () = objc2::msg_send![&*win, setTintColor: &*color];
                         let window_background = objc2_ui_kit::UIColor::systemBackgroundColor();
                         let _: () = objc2::msg_send![&*win, setBackgroundColor: &*window_background];
                         if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
@@ -86,7 +85,6 @@ pub fn apply_platform_tint(hex: u32) {
         > = objc2::msg_send![&*app, windows];
         if let Some(win_arr) = windows {
             for win in win_arr.iter() {
-                let _: () = objc2::msg_send![&*win, setTintColor: &*color];
                 let window_background = objc2_ui_kit::UIColor::systemBackgroundColor();
                 let _: () = objc2::msg_send![&*win, setBackgroundColor: &*window_background];
                 if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
