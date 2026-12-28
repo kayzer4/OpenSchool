@@ -157,21 +157,39 @@ pub(super) fn choose_auth_theme(appearance: Option<bool>) {
 
 pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
     let role = get_auth_state().role;
+    let settings_revision = get_auth_state().settings_revision;
+    let auth_text = move || {
+        let _ = settings_revision.get();
+        if auth_dark_theme() {
+            Color::hex(0xFFFFFF)
+        } else {
+            Color::hex(0x111827)
+        }
+    };
+    let auth_secondary = move || {
+        let _ = settings_revision.get();
+        if auth_dark_theme() {
+            Color::rgba(1.0, 1.0, 1.0, 0.72)
+        } else {
+            Color::rgba(0.0, 0.0, 0.0, 0.62)
+        }
+    };
     let piece = column((
         spacer().height(16.0),
         label("OpenSchool")
             .font(Font::LargeTitle)
             .bold()
+            .color(auth_text)
             .align(TextAlign::Center),
         spacer().height(6.0),
         label(res::str::auth_intro_subtitle())
             .font(Font::Headline)
-            .secondary()
+            .color(auth_secondary)
             .align(TextAlign::Center),
         spacer().height(10.0),
         label(res::str::auth_intro_description())
             .font(Font::Subheadline)
-            .secondary()
+            .color(auth_secondary)
             .align(TextAlign::Center)
             .padding(Insets {
                 top: 0.0,
@@ -217,6 +235,14 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
     };
 
     piece
+}
+
+fn auth_dark_theme() -> bool {
+    match day::prefs::get(crate::THEME_KEY).as_deref() {
+        Some("light") => false,
+        Some("dark") => true,
+        _ => day::dark_mode(),
+    }
 }
 
 fn role_selector(role: Signal<AuthRole>) -> impl Piece {
