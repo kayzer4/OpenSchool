@@ -173,7 +173,7 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
         .id(day::id!(auth_stack))
         .grow(Dimension::Both)
         .background(move || {
-            if day::dark_mode() {
+            if super::controls::auth_dark_theme() {
                 Color::hex(0x000000)
             } else {
                 Color::hex(0xFFFFFF)

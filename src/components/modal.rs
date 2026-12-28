@@ -113,7 +113,7 @@ fn close_modal<R: Route, S: Binding<Option<R>>>(open: &S, reason: &str) {
 
 fn card_bg() -> impl Fn() -> Color + Copy {
     move || {
-        if day::dark_mode() {
+        if crate::app::preferences::colors::app_dark_theme() {
             Color::hex(0x1C1C1E)
         } else {
             Color::hex(0xFFFFFF)

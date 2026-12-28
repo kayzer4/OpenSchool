@@ -241,7 +241,7 @@ pub fn render_setup(state: AppState) -> impl Piece {
         trailing: 24.0,
     })
     .background(move || {
-        if day::dark_mode() {
+        if crate::app::preferences::colors::app_dark_theme() {
             Color::hex(0x000000)
         } else {
             Color::hex(0xFFFFFF)

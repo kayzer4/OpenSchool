@@ -279,7 +279,7 @@ pub(super) fn attachment_row(
         trailing: 8.0,
     })
     .background(move || {
-        if day::dark_mode() {
+        if crate::app::preferences::colors::app_dark_theme() {
             Color::rgba(1.0, 1.0, 1.0, 0.05)
         } else {
             Color::rgba(0.0, 0.0, 0.0, 0.03)

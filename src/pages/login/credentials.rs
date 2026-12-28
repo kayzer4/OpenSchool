@@ -45,7 +45,7 @@ pub(super) fn username_step_view(
         trailing: 16.0,
     })
     .background(move || {
-        if day::dark_mode() {
+        if auth_dark_theme() {
             if username_focused.get() {
                 Color::rgba(1.0, 1.0, 1.0, 0.12)
             } else {
@@ -141,7 +141,7 @@ pub(super) fn username_step_view(
     .spacing(0.0)
     .grow(Dimension::Both)
     .background(move || {
-        if day::dark_mode() {
+        if auth_dark_theme() {
             Color::hex(0x000000)
         } else {
             Color::hex(0xFFFFFF)
@@ -233,7 +233,7 @@ pub(super) fn password_step_view(
         trailing: 10.0,
     })
     .background(move || {
-        if day::dark_mode() {
+        if auth_dark_theme() {
             if password_focused.get() || !password.get().is_empty() {
                 Color::rgba(1.0, 1.0, 1.0, 0.12)
             } else {
@@ -300,7 +300,7 @@ pub(super) fn password_step_view(
     .spacing(0.0)
     .grow(Dimension::Both)
     .background(move || {
-        if day::dark_mode() {
+        if auth_dark_theme() {
             Color::hex(0x000000)
         } else {
             Color::hex(0xFFFFFF)

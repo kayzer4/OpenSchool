@@ -45,7 +45,7 @@ pub trait ApplyGlassBlur: Decorate + Sized + 'static {
         #[cfg(not(feature = "uikit"))]
         {
             self.background(move || {
-                if day::dark_mode() {
+                if crate::app::preferences::colors::app_dark_theme() {
                     Color::rgba(0.18, 0.18, 0.20, 0.82)
                 } else {
                     Color::rgba(0.96, 0.96, 0.98, 0.82)

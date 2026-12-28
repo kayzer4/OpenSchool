@@ -194,6 +194,16 @@ pub fn accent_hex() -> u32 {
     ACCENT_HEX.load(Ordering::Relaxed)
 }
 
+/// Effective app theme, honoring an explicit light/dark preference before
+/// falling back to the system appearance.
+pub fn app_dark_theme() -> bool {
+    match day::prefs::get(crate::THEME_KEY).as_deref() {
+        Some("light") => false,
+        Some("dark") => true,
+        _ => day::dark_mode(),
+    }
+}
+
 pub fn primary() -> Color {
     Color::hex(ACCENT_HEX.load(Ordering::Relaxed))
 }

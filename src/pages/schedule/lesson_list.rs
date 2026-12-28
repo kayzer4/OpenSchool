@@ -84,7 +84,7 @@ pub(super) fn render_row(state: AppState, slot: ItemSlot<LessonRow, String>) -> 
         trailing: 14.0,
     })
     .background(move || {
-        if day::dark_mode() {
+        if crate::app::preferences::colors::app_dark_theme() {
             Color::rgba(1.0, 1.0, 1.0, 0.06)
         } else {
             Color::rgba(0.0, 0.0, 0.0, 0.04)

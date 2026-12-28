@@ -104,7 +104,7 @@ pub(super) fn setup_password_form(state: AppState, show_logs: Signal<bool>) -> i
             trailing: 16.0,
         })
         .background(move || {
-            if day::dark_mode() {
+            if auth_dark_theme() {
                 Color::rgba(1.0, 1.0, 1.0, 0.07)
             } else {
                 Color::rgba(0.0, 0.0, 0.0, 0.04)
@@ -143,7 +143,7 @@ pub(super) fn setup_password_form(state: AppState, show_logs: Signal<bool>) -> i
             trailing: 16.0,
         })
         .background(move || {
-            if day::dark_mode() {
+            if auth_dark_theme() {
                 Color::rgba(1.0, 1.0, 1.0, 0.07)
             } else {
                 Color::rgba(0.0, 0.0, 0.0, 0.04)

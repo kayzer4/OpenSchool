@@ -257,7 +257,7 @@ fn nav_body(state: AppState, primary: bool) -> impl Piece {
     )
     .grow(Dimension::Both)
     .background(move || {
-        if day::dark_mode() {
+        if crate::app::preferences::colors::app_dark_theme() {
             Color::hex(0x000000)
         } else {
             Color::hex(0xFFFFFF)

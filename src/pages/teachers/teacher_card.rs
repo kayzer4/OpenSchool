@@ -28,7 +28,7 @@ pub(super) fn render(_state: AppState, teacher: ItemSlot<TeacherGroup, String>) 
         trailing: 16.0,
     })
     .background(move || {
-        if day::dark_mode() {
+        if crate::app::preferences::colors::app_dark_theme() {
             Color::rgba(1.0, 1.0, 1.0, 0.06)
         } else {
             Color::rgba(0.0, 0.0, 0.0, 0.04)

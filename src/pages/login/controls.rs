@@ -73,7 +73,7 @@ pub fn auth_toolbar() -> Vec<ToolbarEntry> {
     let locale = day::locale().get().to_lowercase();
     let _ = get_auth_state().settings_revision.get();
     let theme = day::prefs::get(crate::THEME_KEY);
-    let dark = day::dark_mode(); // React to appearance changes, including system changes.
+    let dark = auth_dark_theme();
     let language = sub_menu(
         res::str::auth_language().format(),
         vec![
@@ -131,6 +131,18 @@ pub(super) fn choose_auth_language(locale: &'static str) {
     crate::ios::autofill::sync_values();
     day::prefs::set(crate::LOCALE_KEY, locale);
     set_locale(locale);
+    let appearance = match day::prefs::get(crate::THEME_KEY).as_deref() {
+        Some("light") => Some(false),
+        Some("dark") => Some(true),
+        _ => None,
+    };
+    day::set_appearance(appearance);
+    crate::app::preferences::colors::apply_platform_tint(
+        crate::app::preferences::colors::accent_hex(),
+    );
+    get_auth_state()
+        .settings_revision
+        .update(|revision| *revision += 1);
     crate::ios::autofill::refresh_active();
     crate::app::preferences::haptics::tick();
 }
@@ -218,7 +230,7 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
     .spacing(0.0)
     .grow(Dimension::Both)
     .background(move || {
-        if day::dark_mode() {
+        if auth_dark_theme() {
             Color::hex(0x000000)
         } else {
             Color::hex(0xFFFFFF)
@@ -239,12 +251,9 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
     piece
 }
 
-fn auth_dark_theme() -> bool {
-    match day::prefs::get(crate::THEME_KEY).as_deref() {
-        Some("light") => false,
-        Some("dark") => true,
-        _ => day::dark_mode(),
-    }
+pub(super) fn auth_dark_theme() -> bool {
+    let _ = get_auth_state().settings_revision.get();
+    crate::app::preferences::colors::app_dark_theme()
 }
 
 fn role_selector(role: Signal<AuthRole>) -> impl Piece {
@@ -287,7 +296,7 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
             .color(move || {
                 if is_selected() {
                     Color::hex(0xFFFFFF)
-                } else if day::dark_mode() {
+                } else if auth_dark_theme() {
                     Color::rgba(1.0, 1.0, 1.0, 0.72)
                 } else {
                     Color::rgba(0.0, 0.0, 0.0, 0.62)
@@ -322,7 +331,7 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
     .frame(SEGMENT * 3.0, TRACK_HEIGHT)
     .padding(Insets { top: 4.0, leading: 4.0, bottom: 4.0, trailing: 4.0 })
     .background(move || {
-        if day::dark_mode() {
+        if auth_dark_theme() {
             Color::rgba(1.0, 1.0, 1.0, 0.08)
         } else {
             Color::rgba(0.0, 0.0, 0.0, 0.055)

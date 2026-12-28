@@ -9,7 +9,7 @@ pub fn render(state: AppState, size: f64) -> impl Piece {
         spacer()
             .frame(size, size)
             .background(move || {
-                if day::dark_mode() {
+                if crate::app::preferences::colors::app_dark_theme() {
                     Color::hex(0x000000)
                 } else {
                     Color::hex(0xFFFFFF)

@@ -33,7 +33,7 @@ pub fn render() -> impl Piece {
     ))
     .grow(Dimension::Both)
     .background(move || {
-        if day::dark_mode() {
+        if controls::auth_dark_theme() {
             Color::hex(0x000000)
         } else {
             Color::hex(0xFFFFFF)

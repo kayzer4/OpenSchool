@@ -66,7 +66,7 @@ pub(crate) fn render(state: AppState, teacher: ItemSlot<SubjectWithTeacher, Stri
                         trailing: 6.0,
                     })
                     .background(move || {
-                        if day::dark_mode() {
+                        if crate::app::preferences::colors::app_dark_theme() {
                             Color::rgba(1.0, 1.0, 1.0, 0.08)
                         } else {
                             Color::rgba(0.0, 0.0, 0.0, 0.05)
@@ -94,7 +94,7 @@ pub(crate) fn render(state: AppState, teacher: ItemSlot<SubjectWithTeacher, Stri
         trailing: 16.0,
     })
     .background(move || {
-        if day::dark_mode() {
+        if crate::app::preferences::colors::app_dark_theme() {
             Color::rgba(1.0, 1.0, 1.0, 0.06)
         } else {
             Color::rgba(0.0, 0.0, 0.0, 0.04)

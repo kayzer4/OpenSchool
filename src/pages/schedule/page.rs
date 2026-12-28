@@ -287,7 +287,7 @@ fn day_pill(
         .background(move || {
             if is_sel() {
                 Color::hex(state.accent_color.get())
-            } else if day::dark_mode() {
+            } else if crate::app::preferences::colors::app_dark_theme() {
                 Color::rgba(1.0, 1.0, 1.0, 0.07)
             } else {
                 Color::rgba(0.0, 0.0, 0.0, 0.05)
