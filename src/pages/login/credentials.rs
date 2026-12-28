@@ -155,11 +155,7 @@ pub(super) fn username_step_view(
             crate::ios::ios_nav::ios_impl::bind_auth_page_title(view, || {
                 res::str::auth_username_title().format()
             });
-            let background = if auth_dark_theme() {
-                objc2_ui_kit::UIColor::blackColor()
-            } else {
-                objc2_ui_kit::UIColor::whiteColor()
-            };
+            let background = objc2_ui_kit::UIColor::systemBackgroundColor();
             view.setBackgroundColor(Some(&background));
             if let Some(w) = view.window() {
                 w.setBackgroundColor(Some(&background));
@@ -319,11 +315,7 @@ pub(super) fn password_step_view(
             crate::ios::ios_nav::ios_impl::bind_auth_page_title(view, || {
                 res::str::auth_password_title().format()
             });
-            let background = if auth_dark_theme() {
-                objc2_ui_kit::UIColor::blackColor()
-            } else {
-                objc2_ui_kit::UIColor::whiteColor()
-            };
+            let background = objc2_ui_kit::UIColor::systemBackgroundColor();
             view.setBackgroundColor(Some(&background));
             if let Some(w) = view.window() {
                 w.setBackgroundColor(Some(&background));

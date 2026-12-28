@@ -70,11 +70,7 @@ pub fn apply_platform_tint(hex: u32) {
                 if let Some(win_arr) = windows {
                     for win in win_arr.iter() {
                         let _: () = objc2::msg_send![&*win, setTintColor: &*color];
-                        let window_background = if app_dark_theme() {
-                            objc2_ui_kit::UIColor::blackColor()
-                        } else {
-                            objc2_ui_kit::UIColor::whiteColor()
-                        };
+                        let window_background = objc2_ui_kit::UIColor::systemBackgroundColor();
                         let _: () = objc2::msg_send![&*win, setBackgroundColor: &*window_background];
                         if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
                             view.setBackgroundColor(Some(&window_background));
@@ -91,11 +87,7 @@ pub fn apply_platform_tint(hex: u32) {
         if let Some(win_arr) = windows {
             for win in win_arr.iter() {
                 let _: () = objc2::msg_send![&*win, setTintColor: &*color];
-                let window_background = if app_dark_theme() {
-                    objc2_ui_kit::UIColor::blackColor()
-                } else {
-                    objc2_ui_kit::UIColor::whiteColor()
-                };
+                let window_background = objc2_ui_kit::UIColor::systemBackgroundColor();
                 let _: () = objc2::msg_send![&*win, setBackgroundColor: &*window_background];
                 if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
                     view.setBackgroundColor(Some(&window_background));
@@ -152,11 +144,7 @@ unsafe fn retint_existing(
             });
             if !is_diary {
                 bar.setTranslucent(false);
-                let bar_background = if app_dark_theme() {
-                    objc2_ui_kit::UIColor::blackColor()
-                } else {
-                    objc2_ui_kit::UIColor::whiteColor()
-                };
+                let bar_background = objc2_ui_kit::UIColor::systemBackgroundColor();
                 bar.setBackgroundColor(Some(&bar_background));
 
                 let nav_appearance_class = objc2::class!(UINavigationBarAppearance);

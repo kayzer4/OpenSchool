@@ -233,11 +233,7 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
     let piece = {
         use day_uikit::UiKitExt;
         piece.uikit(move |view, _class, _mtm| {
-            let background = if auth_dark_theme() {
-                objc2_ui_kit::UIColor::blackColor()
-            } else {
-                objc2_ui_kit::UIColor::whiteColor()
-            };
+            let background = objc2_ui_kit::UIColor::systemBackgroundColor();
             view.setBackgroundColor(Some(&background));
             if let Some(w) = view.window() {
                 w.setBackgroundColor(Some(&background));
