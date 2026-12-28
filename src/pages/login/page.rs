@@ -41,6 +41,15 @@ pub fn render() -> impl Piece {
     })
 }
 
+/// Locale changes rebuild text bindings in place. Bump the auth style revision
+/// as well so colors that depend on the saved app theme are recalculated on
+/// both the login toolbar path and the Settings language path.
+pub(crate) fn refresh_theme_after_locale() {
+    get_auth_state()
+        .settings_revision
+        .update(|revision| *revision += 1);
+}
+
 #[path = "controls.rs"]
 mod controls;
 #[path = "credentials.rs"]

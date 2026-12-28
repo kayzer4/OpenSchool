@@ -158,6 +158,7 @@ fn window_shell(primary: bool) -> impl Piece {
                         // is mounted. Rebuild it so the visible Settings tab
                         // title is created from the new locale.
                         state.tabs_revision.update(|revision| *revision += 1);
+                        crate::pages::login::refresh_theme_after_locale();
                         crate::app::preferences::colors::apply_platform_tint(
                             crate::app::preferences::colors::accent_hex(),
                         );
