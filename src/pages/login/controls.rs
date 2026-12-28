@@ -42,6 +42,8 @@ pub(super) fn auth_action_button<M>(
     // sizing/padding wrappers. Otherwise no UIKit button is reached.
     #[cfg(feature = "uikit")]
     let piece = piece.tweak(native_glass_auth_button);
+    #[cfg(not(feature = "uikit"))]
+    let piece = piece.prominent();
 
     piece
         .id(day::id!(login_btn))
