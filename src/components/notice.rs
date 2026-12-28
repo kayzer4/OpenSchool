@@ -24,6 +24,14 @@ impl Notice {
             kind: NoticeKind::Error,
         }
     }
+
+    pub fn info(title: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            message: message.into(),
+            kind: NoticeKind::Info,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

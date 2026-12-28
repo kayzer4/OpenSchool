@@ -146,6 +146,9 @@ pub(super) fn choose_auth_theme(appearance: Option<bool>) {
         }
     }
     day::set_appearance(appearance);
+    crate::app::preferences::colors::apply_platform_tint(
+        crate::app::preferences::colors::accent_hex(),
+    );
     get_auth_state()
         .settings_revision
         .update(|revision| *revision += 1);
@@ -178,18 +181,7 @@ pub(super) fn intro_view(on_start: impl Fn() + 'static) -> impl Piece {
             }),
         spacer().height(18.0),
         role_selector(role),
-        spacer().height(6.0),
-        when(
-            move || role.get() == AuthRole::Teacher,
-            move || {
-                label(res::str::auth_teacher_development())
-                    .font(Font::Subheadline)
-                    .secondary()
-                    .align(TextAlign::Center)
-                    .any()
-            },
-        )
-        .otherwise(|| spacer().height(0.0).any()),
+        spacer().height(8.0),
         spacer().grow(Dimension::Both),
         row((
             spacer().grow(Dimension::Both),
@@ -236,9 +228,9 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
     // Keep the control compact and give every segment the same hit area.  The
     // fixed geometry also keeps the indicator from jumping when the locale
     // changes and a translated title has a different intrinsic width.
-    const SEGMENT: f64 = 102.0;
-    const TRACK_HEIGHT: f64 = 48.0;
-    const PILL_HEIGHT: f64 = 40.0;
+    const SEGMENT: f64 = 92.0;
+    const TRACK_HEIGHT: f64 = 44.0;
+    const PILL_HEIGHT: f64 = 36.0;
 
     let selected_offset = move || match role.get() {
         AuthRole::Student => -SEGMENT,
@@ -249,13 +241,9 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
     let indicator = spacer()
         .frame(SEGMENT - 6.0, PILL_HEIGHT)
         .background(move || {
-            if day::dark_mode() {
-                Color::rgba(1.0, 1.0, 1.0, 0.16)
-            } else {
-                Color::rgba(1.0, 1.0, 1.0, 0.96)
-            }
+            accent
         })
-        .corner_radius(13.0)
+        .corner_radius(18.0)
         .translation(selected_offset, 0.0)
         .animation(AnimSpec::ease_out(220));
 
@@ -270,7 +258,7 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
             .bold()
             .color(move || {
                 if is_selected() {
-                    accent
+                    Color::hex(0xFFFFFF)
                 } else if day::dark_mode() {
                     Color::rgba(1.0, 1.0, 1.0, 0.72)
                 } else {
@@ -281,6 +269,15 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
             .on_tap(move || {
                 crate::app::preferences::haptics::tick();
                 role.set(selected);
+                if selected == AuthRole::Teacher {
+                    let state = AppState::ambient();
+                    crate::components::notice::presenter(state).show(
+                        crate::components::notice::Notice::info(
+                            res::str::auth_role_teacher().format(),
+                            res::str::auth_teacher_development().format(),
+                        ),
+                    );
+                }
             })
             .frame(SEGMENT, PILL_HEIGHT)
     };
@@ -295,7 +292,7 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
         .spacing(0.0),
     ))
     .frame(SEGMENT * 3.0, TRACK_HEIGHT)
-    .padding(Insets { top: 4.0, leading: 0.0, bottom: 4.0, trailing: 0.0 })
+    .padding(Insets { top: 4.0, leading: 4.0, bottom: 4.0, trailing: 4.0 })
     .background(move || {
         if day::dark_mode() {
             Color::rgba(1.0, 1.0, 1.0, 0.08)
