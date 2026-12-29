@@ -37,16 +37,13 @@ pub fn apply_platform_tint(hex: u32) {
             objc2_ui_kit::UIColor::whiteColor()
         };
         let clear = objc2_ui_kit::UIColor::clearColor();
-        let blur_class = objc2::class!(UIBlurEffect);
-        let blur: objc2::rc::Retained<objc2::runtime::AnyObject> =
-            objc2::msg_send![blur_class, effectWithStyle: 6isize]; // SystemUltraThinMaterial
 
         let tab_appearance_class = objc2::class!(UITabBarAppearance);
         let tab_app: objc2::rc::Retained<objc2::runtime::AnyObject> =
             objc2::msg_send![tab_appearance_class, new];
-        let _: () = objc2::msg_send![&*tab_app, configureWithTransparentBackground];
-        let _: () = objc2::msg_send![&*tab_app, setBackgroundEffect: Some(&*blur)];
-        let _: () = objc2::msg_send![&*tab_app, setBackgroundColor: &*clear];
+        let _: () = objc2::msg_send![&*tab_app, configureWithOpaqueBackground];
+        let _: () = objc2::msg_send![&*tab_app, setBackgroundEffect: None::<&objc2::runtime::AnyObject>];
+        let _: () = objc2::msg_send![&*tab_app, setBackgroundColor: &*window_background];
         let _: () = objc2::msg_send![&*tab_app, setShadowColor: &*clear];
 
         let tab_appearance: objc2::rc::Retained<objc2::runtime::AnyObject> =
@@ -113,6 +110,11 @@ unsafe fn retint_existing(
     mtm: objc2::MainThreadMarker,
 ) {
     let clear = objc2_ui_kit::UIColor::clearColor();
+    let window_background = if app_dark_theme() {
+        objc2_ui_kit::UIColor::blackColor()
+    } else {
+        objc2_ui_kit::UIColor::whiteColor()
+    };
     let obj: &objc2::runtime::AnyObject = view.as_ref();
     // Apply accent to native controls themselves, never to the window. This
     // prevents UIKit blue defaults without allowing tint to affect fills.
@@ -136,14 +138,15 @@ unsafe fn retint_existing(
         unsafe {
             bar.setTintColor(Some(color));
             bar.setTranslucent(true);
-            bar.setBackgroundColor(Some(&clear));
+            bar.setTranslucent(false);
+            bar.setBackgroundColor(Some(&window_background));
 
             let tab_appearance_class = objc2::class!(UITabBarAppearance);
             let tab_app: objc2::rc::Retained<objc2::runtime::AnyObject> =
                 objc2::msg_send![tab_appearance_class, new];
-            let _: () = objc2::msg_send![&*tab_app, configureWithTransparentBackground];
+            let _: () = objc2::msg_send![&*tab_app, configureWithOpaqueBackground];
             let _: () = objc2::msg_send![&*tab_app, setBackgroundEffect: None::<&objc2::runtime::AnyObject>];
-            let _: () = objc2::msg_send![&*tab_app, setBackgroundColor: &*clear];
+            let _: () = objc2::msg_send![&*tab_app, setBackgroundColor: &*window_background];
             let _: () = objc2::msg_send![&*tab_app, setShadowColor: &*clear];
 
             let _: () = objc2::msg_send![bar, setStandardAppearance: &*tab_app];
@@ -172,6 +175,8 @@ unsafe fn retint_existing(
                 let nav_app: objc2::rc::Retained<objc2::runtime::AnyObject> =
                     objc2::msg_send![nav_appearance_class, new];
                 let _: () = objc2::msg_send![&*nav_app, configureWithOpaqueBackground];
+                let _: () = objc2::msg_send![&*nav_app, setBackgroundColor: &*window_background];
+                bar.setBackgroundColor(Some(&window_background));
 
                 let _: () = objc2::msg_send![bar, setStandardAppearance: &*nav_app];
                 let _: () = objc2::msg_send![bar, setScrollEdgeAppearance: &*nav_app];
