@@ -1,6 +1,7 @@
 # OpenSchool App — Belarusian locale
 
 app_title = OpenSchool
+language_name = Беларуская
 
 nav_diary = Дзённік
 nav_schedule = Расклад

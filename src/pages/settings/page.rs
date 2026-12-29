@@ -295,7 +295,17 @@ fn language_detail_row() -> impl Piece {
         res::str::auth_language(),
         language,
         || {
-            let mut options = vec![res::str::auth_theme_system().format()];
+            // The system-language choice is labelled in the device language,
+            // so changing the in-app language does not relabel this option.
+            let system_tag = crate::app::preferences::locale::system_locale();
+            let system_label = if system_tag.to_ascii_lowercase().starts_with("ru") {
+                "Системный язык"
+            } else if system_tag.to_ascii_lowercase().starts_with("be") {
+                "Сістэмная мова"
+            } else {
+                "System language"
+            };
+            let mut options = vec![system_label.to_owned()];
             options.extend(
                 res::locales::ALL
                     .iter()

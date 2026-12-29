@@ -122,6 +122,9 @@ unsafe fn retint_existing(
         };
     } else if let Some(bar) = obj.downcast_ref::<objc2_ui_kit::UINavigationBar>() {
         unsafe {
+            // Keep native navigation actions in the selected app accent while
+            // leaving the window and content backgrounds untouched.
+            bar.setTintColor(Some(color));
             let diary_title = crate::res::str::diary_title().format();
             let is_diary = bar.topItem().is_some_and(|item| {
                 item.title()
