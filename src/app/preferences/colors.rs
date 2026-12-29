@@ -31,6 +31,11 @@ pub fn apply_platform_tint(hex: u32) {
             b as objc2_core_foundation::CGFloat,
             1.0 as objc2_core_foundation::CGFloat,
         );
+        let window_background = if app_dark_theme() {
+            objc2_ui_kit::UIColor::blackColor()
+        } else {
+            objc2_ui_kit::UIColor::whiteColor()
+        };
         let clear = objc2_ui_kit::UIColor::clearColor();
         let blur_class = objc2::class!(UIBlurEffect);
         let blur: objc2::rc::Retained<objc2::runtime::AnyObject> =
@@ -73,6 +78,7 @@ pub fn apply_platform_tint(hex: u32) {
                         // use. Backgrounds remain owned by the declarative
                         // page theme, so this cannot recolor the screen.
                         let _: () = objc2::msg_send![&*win, setTintColor: &*color];
+                        let _: () = objc2::msg_send![&*win, setBackgroundColor: &*window_background];
                         if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
                             retint_existing(view, &color, mtm);
                         }
@@ -87,6 +93,7 @@ pub fn apply_platform_tint(hex: u32) {
         if let Some(win_arr) = windows {
             for win in win_arr.iter() {
                 let _: () = objc2::msg_send![&*win, setTintColor: &*color];
+                let _: () = objc2::msg_send![&*win, setBackgroundColor: &*window_background];
                 if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
                     retint_existing(view, &color, mtm);
                 }
