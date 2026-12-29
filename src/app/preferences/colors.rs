@@ -102,6 +102,23 @@ unsafe fn retint_existing(
 ) {
     let clear = objc2_ui_kit::UIColor::clearColor();
     let obj: &objc2::runtime::AnyObject = view.as_ref();
+    // Apply accent to native controls themselves, never to the window. This
+    // prevents UIKit blue defaults without allowing tint to affect fills.
+    let class_name = view.class().name().to_str().unwrap_or("");
+    if matches!(
+        class_name,
+        "UIButton"
+            | "UISegmentedControl"
+            | "UISlider"
+            | "UITextField"
+            | "UITextView"
+            | "UIDatePicker"
+            | "UIPageControl"
+            | "UIStepper"
+            | "UIActivityIndicatorView"
+    ) {
+        view.setTintColor(Some(color));
+    }
 
     if let Some(bar) = obj.downcast_ref::<objc2_ui_kit::UITabBar>() {
         unsafe {

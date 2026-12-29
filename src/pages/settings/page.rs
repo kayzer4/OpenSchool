@@ -299,11 +299,11 @@ fn language_detail_row() -> impl Piece {
             // so changing the in-app language does not relabel this option.
             let system_tag = crate::app::preferences::locale::system_locale();
             let system_label = if system_tag.to_ascii_lowercase().starts_with("ru") {
-                "Системный язык"
+                "Системная"
             } else if system_tag.to_ascii_lowercase().starts_with("be") {
-                "Сістэмная мова"
+                "Сістэмная"
             } else {
-                "System language"
+                "System"
             };
             let mut options = vec![system_label.to_owned()];
             options.extend(
