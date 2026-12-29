@@ -69,6 +69,10 @@ pub fn apply_platform_tint(hex: u32) {
                 > = objc2::msg_send![&*sc, windows];
                 if let Some(win_arr) = windows {
                     for win in win_arr.iter() {
+                        // Tint inheritance is the only window-level setting we
+                        // use. Backgrounds remain owned by the declarative
+                        // page theme, so this cannot recolor the screen.
+                        let _: () = objc2::msg_send![&*win, setTintColor: &*color];
                         if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
                             retint_existing(view, &color, mtm);
                         }
@@ -82,6 +86,7 @@ pub fn apply_platform_tint(hex: u32) {
         > = objc2::msg_send![&*app, windows];
         if let Some(win_arr) = windows {
             for win in win_arr.iter() {
+                let _: () = objc2::msg_send![&*win, setTintColor: &*color];
                 if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
                     retint_existing(view, &color, mtm);
                 }
