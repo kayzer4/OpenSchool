@@ -69,10 +69,7 @@ pub fn apply_platform_tint(hex: u32) {
                 > = objc2::msg_send![&*sc, windows];
                 if let Some(win_arr) = windows {
                     for win in win_arr.iter() {
-                        let window_background = objc2_ui_kit::UIColor::systemBackgroundColor();
-                        let _: () = objc2::msg_send![&*win, setBackgroundColor: &*window_background];
                         if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
-                            view.setBackgroundColor(Some(&window_background));
                             retint_existing(view, &color, mtm);
                         }
                     }
@@ -85,10 +82,7 @@ pub fn apply_platform_tint(hex: u32) {
         > = objc2::msg_send![&*app, windows];
         if let Some(win_arr) = windows {
             for win in win_arr.iter() {
-                let window_background = objc2_ui_kit::UIColor::systemBackgroundColor();
-                let _: () = objc2::msg_send![&*win, setBackgroundColor: &*window_background];
                 if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
-                    view.setBackgroundColor(Some(&window_background));
                     retint_existing(view, &color, mtm);
                 }
             }
@@ -142,14 +136,10 @@ unsafe fn retint_existing(
             });
             if !is_diary {
                 bar.setTranslucent(false);
-                let bar_background = objc2_ui_kit::UIColor::systemBackgroundColor();
-                bar.setBackgroundColor(Some(&bar_background));
-
                 let nav_appearance_class = objc2::class!(UINavigationBarAppearance);
                 let nav_app: objc2::rc::Retained<objc2::runtime::AnyObject> =
                     objc2::msg_send![nav_appearance_class, new];
                 let _: () = objc2::msg_send![&*nav_app, configureWithOpaqueBackground];
-                let _: () = objc2::msg_send![&*nav_app, setBackgroundColor: &*bar_background];
 
                 let _: () = objc2::msg_send![bar, setStandardAppearance: &*nav_app];
                 let _: () = objc2::msg_send![bar, setScrollEdgeAppearance: &*nav_app];
@@ -159,25 +149,6 @@ unsafe fn retint_existing(
         };
     } else if let Some(sw) = obj.downcast_ref::<objc2_ui_kit::UISwitch>() {
         sw.setOnTintColor(Some(color));
-    }
-
-    let mut cur: Option<objc2::rc::Retained<objc2_ui_kit::UIResponder>> = view.nextResponder();
-    let mut is_cover = false;
-    while let Some(responder) = cur {
-        if responder.class().name().to_bytes() == b"DayCoverVC" {
-            is_cover = true;
-            break;
-        }
-        cur = responder.nextResponder();
-    }
-    if !is_cover {
-        let class_name = view.class().name().to_str().unwrap_or("");
-        if class_name == "DayNavPageView"
-            || class_name == "DayHolderView"
-            || class_name == "UINavigationTransitionView"
-        {
-            view.setBackgroundColor(Some(&clear));
-        }
     }
 
     for sub in view.subviews().iter() {
