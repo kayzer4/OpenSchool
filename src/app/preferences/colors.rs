@@ -122,7 +122,7 @@ unsafe fn retint_existing(
             | "UIStepper"
             | "UIActivityIndicatorView"
     ) {
-        view.setTintColor(Some(color));
+        unsafe { view.setTintColor(Some(color)) };
     }
 
     if let Some(bar) = obj.downcast_ref::<objc2_ui_kit::UITabBar>() {
