@@ -158,16 +158,20 @@ fn apply_system_bar_appearance(bar: &UINavigationBar) {
         return;
     };
     let appearance = UINavigationBarAppearance::new(mtm);
-    appearance.configureWithTransparentBackground();
-    let clear = objc2_ui_kit::UIColor::clearColor();
-    appearance.setBackgroundColor(Some(&clear));
-    appearance.setShadowColor(Some(&clear));
-    bar.setBackgroundColor(Some(&clear));
+    appearance.configureWithOpaqueBackground();
+    let background = if crate::app::preferences::colors::app_dark_theme() {
+        objc2_ui_kit::UIColor::blackColor()
+    } else {
+        objc2_ui_kit::UIColor::whiteColor()
+    };
+    appearance.setBackgroundColor(Some(&background));
+    appearance.setShadowColor(None);
+    bar.setBackgroundColor(Some(&background));
     bar.setStandardAppearance(&appearance);
     bar.setCompactAppearance(Some(&appearance));
     bar.setScrollEdgeAppearance(Some(&appearance));
     bar.setCompactScrollEdgeAppearance(Some(&appearance));
-    bar.setTranslucent(true);
+    bar.setTranslucent(false);
     bar.setTag(DIARY_BAR_STYLE_TAG);
 }
 
