@@ -68,7 +68,7 @@ pub fn network_error_sheet(state: AppState) -> impl Piece {
             .padding(Insets {
                 top: 0.0,
                 leading: 10.0,
-                bottom: 14.0,
+                bottom: 6.0,
                 trailing: 10.0,
             });
 
@@ -122,7 +122,7 @@ pub fn network_error_sheet(state: AppState) -> impl Piece {
             .padding(Insets {
                 top: 8.0,
                 leading: 2.0,
-                bottom: 14.0,
+                bottom: 6.0,
                 trailing: 2.0,
             }),
         ))

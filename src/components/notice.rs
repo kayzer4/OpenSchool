@@ -151,7 +151,7 @@ pub fn modal(state: AppState) -> impl Piece {
         .padding(Insets {
             top: 4.0,
             leading: 12.0,
-            bottom: 20.0,
+            bottom: 8.0,
             trailing: 12.0,
         })
         .grow(Dimension::Width)
