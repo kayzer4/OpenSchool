@@ -31,19 +31,17 @@ pub fn apply_platform_tint(hex: u32) {
             b as objc2_core_foundation::CGFloat,
             1.0 as objc2_core_foundation::CGFloat,
         );
-        let window_background = if app_dark_theme() {
-            objc2_ui_kit::UIColor::blackColor()
-        } else {
-            objc2_ui_kit::UIColor::whiteColor()
-        };
         let clear = objc2_ui_kit::UIColor::clearColor();
+        let blur_class = objc2::class!(UIBlurEffect);
+        let blur: objc2::rc::Retained<objc2::runtime::AnyObject> =
+            objc2::msg_send![blur_class, effectWithStyle: 6isize];
 
         let tab_appearance_class = objc2::class!(UITabBarAppearance);
         let tab_app: objc2::rc::Retained<objc2::runtime::AnyObject> =
             objc2::msg_send![tab_appearance_class, new];
-        let _: () = objc2::msg_send![&*tab_app, configureWithOpaqueBackground];
-        let _: () = objc2::msg_send![&*tab_app, setBackgroundEffect: None::<&objc2::runtime::AnyObject>];
-        let _: () = objc2::msg_send![&*tab_app, setBackgroundColor: &*window_background];
+        let _: () = objc2::msg_send![&*tab_app, configureWithTransparentBackground];
+        let _: () = objc2::msg_send![&*tab_app, setBackgroundEffect: Some(&*blur)];
+        let _: () = objc2::msg_send![&*tab_app, setBackgroundColor: &*clear];
         let _: () = objc2::msg_send![&*tab_app, setShadowColor: &*clear];
 
         let tab_appearance: objc2::rc::Retained<objc2::runtime::AnyObject> =
@@ -71,9 +69,7 @@ pub fn apply_platform_tint(hex: u32) {
                 > = objc2::msg_send![&*sc, windows];
                 if let Some(win_arr) = windows {
                     for win in win_arr.iter() {
-                        // Tint inheritance is the only window-level setting we
-                        // use. Backgrounds remain owned by the declarative
-                        // page theme, so this cannot recolor the screen.
+                        // Native controls mounted later inherit the accent.
                         let _: () = objc2::msg_send![&*win, setTintColor: &*color];
                         if let Some(view) = win.downcast_ref::<objc2_ui_kit::UIView>() {
                             retint_existing(view, &color, mtm);
@@ -108,12 +104,8 @@ unsafe fn retint_existing(
     mtm: objc2::MainThreadMarker,
 ) {
     let clear = objc2_ui_kit::UIColor::clearColor();
-    let window_background = if app_dark_theme() {
-        objc2_ui_kit::UIColor::blackColor()
-    } else {
-        objc2_ui_kit::UIColor::whiteColor()
-    };
     let obj: &objc2::runtime::AnyObject = view.as_ref();
+    sync_auth_container_background(view);
     // Apply accent to native controls themselves, never to the window. This
     // prevents UIKit blue defaults without allowing tint to affect fills.
     let class_name = view.class().name().to_str().unwrap_or("");
@@ -136,15 +128,14 @@ unsafe fn retint_existing(
         unsafe {
             bar.setTintColor(Some(color));
             bar.setTranslucent(true);
-            bar.setTranslucent(false);
-            bar.setBackgroundColor(Some(&window_background));
+            bar.setBackgroundColor(Some(&clear));
 
             let tab_appearance_class = objc2::class!(UITabBarAppearance);
             let tab_app: objc2::rc::Retained<objc2::runtime::AnyObject> =
                 objc2::msg_send![tab_appearance_class, new];
-            let _: () = objc2::msg_send![&*tab_app, configureWithOpaqueBackground];
+            let _: () = objc2::msg_send![&*tab_app, configureWithTransparentBackground];
             let _: () = objc2::msg_send![&*tab_app, setBackgroundEffect: None::<&objc2::runtime::AnyObject>];
-            let _: () = objc2::msg_send![&*tab_app, setBackgroundColor: &*window_background];
+            let _: () = objc2::msg_send![&*tab_app, setBackgroundColor: &*clear];
             let _: () = objc2::msg_send![&*tab_app, setShadowColor: &*clear];
 
             let _: () = objc2::msg_send![bar, setStandardAppearance: &*tab_app];
@@ -173,8 +164,6 @@ unsafe fn retint_existing(
                 let nav_app: objc2::rc::Retained<objc2::runtime::AnyObject> =
                     objc2::msg_send![nav_appearance_class, new];
                 let _: () = objc2::msg_send![&*nav_app, configureWithOpaqueBackground];
-                let _: () = objc2::msg_send![&*nav_app, setBackgroundColor: &*window_background];
-                bar.setBackgroundColor(Some(&window_background));
 
                 let _: () = objc2::msg_send![bar, setStandardAppearance: &*nav_app];
                 let _: () = objc2::msg_send![bar, setScrollEdgeAppearance: &*nav_app];
@@ -189,6 +178,38 @@ unsafe fn retint_existing(
     for sub in view.subviews().iter() {
         unsafe { retint_existing(&sub, color, mtm) };
     }
+}
+
+/// Day 0.7.1 gives its root holder and navigation pages a grouped gray
+/// background. Authentication content is inset inside those views, so their
+/// own color is visible above the navigation bar and below the home indicator.
+#[cfg(feature = "uikit")]
+pub(crate) fn sync_auth_container_background(view: &objc2_ui_kit::UIView) {
+    let Some(state) = crate::app::AppState::get_main() else {
+        return;
+    };
+    let class_name = view.class().name().to_str().unwrap_or("");
+    let is_holder = class_name == "DayHolderView";
+    let is_page = class_name == "DayNavPageView"
+        && view.nextResponder().is_some_and(|responder| {
+            responder.class().name().to_bytes() == b"DayPageVC"
+        });
+    if !is_holder && !is_page {
+        return;
+    }
+    let showing_auth = !state.is_authenticated.get_untracked()
+        && !state.pin_lock_active.get_untracked()
+        && !state.pin_setup_active.get_untracked();
+    let background = if showing_auth {
+        if app_dark_theme() {
+            objc2_ui_kit::UIColor::blackColor()
+        } else {
+            objc2_ui_kit::UIColor::whiteColor()
+        }
+    } else {
+        objc2_ui_kit::UIColor::systemGroupedBackgroundColor()
+    };
+    view.setBackgroundColor(Some(&background));
 }
 
 #[cfg(not(feature = "uikit"))]

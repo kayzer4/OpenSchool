@@ -65,6 +65,12 @@ unsafe extern "C-unwind" fn diary_view_did_layout(controller: &UIViewController,
         unsafe { std::mem::transmute(ORIGINAL_VIEW_DID_LAYOUT.load(Ordering::Acquire)) };
     unsafe { original(controller, selector) };
 
+    // Day constructs navigation pages after the app's initial tint pass. Keep
+    // the background behind an authentication form in sync on each layout.
+    if let Some(view) = controller.viewIfLoaded() {
+        crate::app::preferences::colors::sync_auth_container_background(&view);
+    }
+
     let nav_controller: Option<objc2::rc::Retained<UINavigationController>> =
         unsafe { objc2::msg_send![controller, navigationController] };
     let Some(nav_controller) = nav_controller else {
@@ -158,20 +164,16 @@ fn apply_system_bar_appearance(bar: &UINavigationBar) {
         return;
     };
     let appearance = UINavigationBarAppearance::new(mtm);
-    appearance.configureWithOpaqueBackground();
-    let background = if crate::app::preferences::colors::app_dark_theme() {
-        objc2_ui_kit::UIColor::blackColor()
-    } else {
-        objc2_ui_kit::UIColor::whiteColor()
-    };
-    appearance.setBackgroundColor(Some(&background));
-    appearance.setShadowColor(None);
-    bar.setBackgroundColor(Some(&background));
+    appearance.configureWithTransparentBackground();
+    let clear = objc2_ui_kit::UIColor::clearColor();
+    appearance.setBackgroundColor(Some(&clear));
+    appearance.setShadowColor(Some(&clear));
+    bar.setBackgroundColor(Some(&clear));
     bar.setStandardAppearance(&appearance);
     bar.setCompactAppearance(Some(&appearance));
     bar.setScrollEdgeAppearance(Some(&appearance));
     bar.setCompactScrollEdgeAppearance(Some(&appearance));
-    bar.setTranslucent(false);
+    bar.setTranslucent(true);
     bar.setTag(DIARY_BAR_STYLE_TAG);
 }
 

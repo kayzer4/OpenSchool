@@ -176,6 +176,25 @@ fn window_shell(primary: bool) -> impl Piece {
 
         #[cfg(feature = "uikit")]
         {
+            day::reactive::watch(
+                move || {
+                    (
+                        state.is_authenticated.get(),
+                        state.pin_lock_active.get(),
+                        state.pin_setup_active.get(),
+                        day::dark_mode(),
+                    )
+                },
+                move |_, old| {
+                    if old.is_some() {
+                        day::reactive::on_main(|| {
+                            crate::app::preferences::colors::apply_platform_tint(
+                                crate::app::preferences::colors::accent_hex(),
+                            );
+                        });
+                    }
+                },
+            );
             day::reactive::on_main_delayed(200, move || {
                 crate::app::preferences::colors::apply_platform_tint(
                     crate::app::preferences::colors::accent_hex(),
