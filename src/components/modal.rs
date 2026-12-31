@@ -364,16 +364,22 @@ pub fn modal_window<R: Route, S: Binding<Option<R>>, C: Piece + 'static>(
                 bottom: 6.0,
                 trailing: 0.0,
             });
-            let card = card_surface(section((
-                grabber,
-                if min_h > 0.0 {
-                    zstack((column(()).height(min_h), content(route).any()))
-                        .align(Alignment::Top)
-                        .any()
-                } else {
-                    content(route).any()
-                },
-            )))
+            // `section()` adds its own 14 pt padding on every edge. The native
+            // card already owns the sheet surface, so that extra bottom inset
+            // leaves short sheets with a visibly floating action button.
+            let card_body = if min_h > 0.0 {
+                zstack((column(()).height(min_h), content(route).any()))
+                    .align(Alignment::Top)
+                    .any()
+            } else {
+                content(route).any()
+            };
+            let card = card_surface(column((grabber, card_body)).padding(Insets {
+                top: 0.0,
+                leading: 14.0,
+                bottom: 0.0,
+                trailing: 14.0,
+            }))
             .on_drag(sheet_drag);
             let card = card.translation(0.0, move || drag_y.get() - kb_h.get());
             let filler = gap_filler(drag_y, kb_h).any();
