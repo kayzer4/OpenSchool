@@ -12,7 +12,13 @@ pub(super) fn login_credentials_view(
     on_submit: impl Fn() + Clone + 'static,
 ) -> impl Piece {
     let viewport_height = Signal::new(crate::ios::viewport::get_screen_height());
-    let duck_size = crate::pages::login::viewport::animated_duck_size(viewport_height);
+    let credentials_height = Signal::new(170.0);
+    let action_height = Signal::new(60.0);
+    let duck_size = crate::pages::login::viewport::animated_duck_size(
+        viewport_height,
+        credentials_height,
+        action_height,
+    );
     let show_password = Signal::new(false);
     let next_focus = move || password_focused.set(true);
     let username_field = text_field(username)
@@ -146,6 +152,7 @@ pub(super) fn login_credentials_view(
         },
         on_submit,
     ));
+    let action = crate::pages::login::viewport::report_frame_height(action, action_height);
     let field_gap = 4.0;
     let fields = column((
         username_card
@@ -187,12 +194,17 @@ pub(super) fn login_credentials_view(
     ))
     .spacing(0.0)
     .grow(Dimension::Width);
+    let credentials =
+        crate::pages::login::viewport::report_frame_height(credentials, credentials_height);
     let duck_zone = zstack((crate::pages::login::lottie_view::duck_login_animation(
         duck_size,
     ),))
     .height(move || {
-        let keyboard = crate::ios::keyboard::keyboard_height_signal().get();
-        (viewport_height.get() - keyboard).max(0.0) * 0.40
+        crate::pages::login::viewport::duck_zone_height(
+            viewport_height,
+            credentials_height,
+            action_height,
+        )
     })
     .grow(Dimension::Width);
     let piece = column((
