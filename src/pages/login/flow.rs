@@ -74,7 +74,6 @@ pub(super) fn focus_auth_route(route: AuthRoute) {
         crate::ios::autofill::ios::focus_after_navigation(
             match route {
                 AuthRoute::Login => crate::ios::autofill::ios::Role::Username,
-                AuthRoute::Password => crate::ios::autofill::ios::Role::Password,
             },
             allowed,
         );
@@ -83,7 +82,6 @@ pub(super) fn focus_auth_route(route: AuthRoute) {
             let auth = get_auth_state();
             match route {
                 AuthRoute::Login => auth.username_focused.set(true),
-                AuthRoute::Password => auth.password_focused.set(true),
             }
         }
     });
@@ -111,26 +109,6 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
         }
     });
 
-    let proceed_username = {
-        move || {
-            if state.loading.get() {
-                return;
-            }
-            #[cfg(feature = "uikit")]
-            crate::ios::autofill::ios::sync_values();
-            let u = username.get_untracked();
-            if u.trim().is_empty() {
-                error_local.set(super::errors::EMPTY_LOGIN_CODE.into());
-            } else {
-                error_local.set(String::new());
-                state.error_msg.set(String::new());
-                crate::app::preferences::haptics::tick();
-                path.set(vec![AuthRoute::Login, AuthRoute::Password]);
-                focus_auth_route(AuthRoute::Password);
-            }
-        }
-    };
-
     let do_login = {
         move || {
             if state.loading.get() {
@@ -141,6 +119,10 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
             let u = username.get_untracked();
             let p = password.get_untracked();
             let r = remember.get_untracked();
+            if u.trim().is_empty() {
+                error_local.set(super::errors::EMPTY_LOGIN_CODE.into());
+                return;
+            }
             if p.trim().is_empty() {
                 error_local.set(super::errors::EMPTY_PASSWORD_CODE.into());
                 return;
@@ -152,24 +134,22 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
         }
     };
 
-    let proceed_username_sub = proceed_username;
     let do_login_sub = do_login;
 
-    let stack = crate::components::header::page("OpenSchool", path, root)
-        .destination(move |route: &AuthRoute| match route {
-            AuthRoute::Login => username_step_view(
+    let stack = crate::components::header::page("OpenSchool", path, root).destination(
+        move |route: &AuthRoute| match route {
+            AuthRoute::Login => login_credentials_view(
                 username,
                 password,
                 remember,
                 username_focused,
+                password_focused,
                 state,
-                proceed_username_sub,
+                do_login_sub,
             )
             .any(),
-            AuthRoute::Password => {
-                password_step_view(username, password, password_focused, state, do_login_sub).any()
-            }
-        });
+        },
+    );
     #[cfg(feature = "material")]
     let stack = stack.tweak(crate::pages::login::android_chrome::align_title);
     let stack = stack
@@ -185,16 +165,11 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
 
     day::reactive::watch(
         move || path.get(),
-        move |p, old| {
+        move |p, _old| {
             if p.is_empty() {
                 username_focused.set(false);
                 password_focused.set(false);
                 crate::ios::keyboard::dismiss();
-            } else if old.is_some_and(|old| old.len() > p.len())
-                && p.last() == Some(&AuthRoute::Login)
-            {
-                password_focused.set(false);
-                focus_auth_route(AuthRoute::Login);
             }
         },
     );

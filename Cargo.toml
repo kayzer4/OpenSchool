@@ -17,7 +17,7 @@ appkit = [
     "day-piece-webview/appkit",
     "tls-rustls",
 ]
-gtk = ["day/gtk", "day-piece-lottie/gtk", "day-piece-webview/gtk", "day-piece-settings/gtk", "tls-rustls"]
+gtk = ["day/gtk", "day-piece-lottie/gtk", "day-piece-webview/gtk", "day-piece-settings/gtk", "tls-rustls", "dep:day-toolkit-gtk", "dep:gtk4"]
 qt = ["day/qt", "day-piece-lottie/qt", "day-piece-webview/qt", "day-piece-settings/qt", "tls-rustls"]
 uikit = [
     "day/uikit",
@@ -90,6 +90,8 @@ getrandom = { version = "0.4", features = ["wasm_js"], optional = true }
 getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"], optional = true }
 
 day-uikit = { package = "day-toolkit-uikit", version = "=0.7.1", optional = true }
+day-toolkit-gtk = { version = "=0.7.1", optional = true }
+gtk4 = { version = "0.11", optional = true }
 day-toolkit-material = { version = "=0.7.1", optional = true }
 day-platform-android = { version = "=0.7.1", optional = true }
 linkme = { version = "0.3", optional = true }

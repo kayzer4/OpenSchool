@@ -1,31 +1,23 @@
-use super::*;
 use super::super::AuthRole;
+use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum AuthRoute {
     Login,
-    Password,
 }
 
 impl Route for AuthRoute {
     fn key(&self) -> String {
-        match self {
-            AuthRoute::Login => "login".into(),
-            AuthRoute::Password => "password".into(),
-        }
+        "login".into()
     }
     fn from_key(key: &str) -> Option<Self> {
         match key {
             "login" => Some(AuthRoute::Login),
-            "password" => Some(AuthRoute::Password),
             _ => None,
         }
     }
     fn title(&self) -> String {
-        match self {
-            AuthRoute::Login => res::str::auth_username_title().format(),
-            AuthRoute::Password => res::str::auth_password_title().format(),
-        }
+        res::str::auth_username_title().format()
     }
 }
 
@@ -281,9 +273,7 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
 
     let indicator = spacer()
         .frame(SEGMENT - 6.0, PILL_HEIGHT)
-        .background(move || {
-            accent
-        })
+        .background(move || accent)
         .corner_radius(18.0)
         .translation(selected_offset, 0.0)
         .animation(AnimSpec::ease_out(220));
@@ -333,7 +323,12 @@ fn role_selector(role: Signal<AuthRole>) -> impl Piece {
         .spacing(0.0),
     ))
     .frame(SEGMENT * 3.0, TRACK_HEIGHT)
-    .padding(Insets { top: 4.0, leading: 4.0, bottom: 4.0, trailing: 4.0 })
+    .padding(Insets {
+        top: 4.0,
+        leading: 4.0,
+        bottom: 4.0,
+        trailing: 4.0,
+    })
     .background(move || {
         if auth_dark_theme() {
             Color::rgba(1.0, 1.0, 1.0, 0.08)

@@ -1,6 +1,6 @@
+use crate::app::AppState;
 use crate::app::log_bridge;
 use crate::app::preferences::locale;
-use crate::app::AppState;
 use crate::ios::nslog;
 use crate::res;
 use day::prelude::*;
@@ -392,14 +392,21 @@ mod tests {
             day_spec::Event::TextChanged("fixture".into()),
         );
         day::reactive::flush_sync();
-        press(res::str::auth_continue().format());
-        assert!(probe
-            .find_by_kind(day_spec::kinds::TEXT_FIELD)
-            .iter()
-            .any(|(_, widget)| widget
-                .input_traits
-                .as_ref()
-                .is_some_and(|traits| traits.purpose == InputPurpose::Password)));
+        assert!(
+            probe
+                .find_by_kind(day_spec::kinds::BUTTON)
+                .iter()
+                .any(|(_, widget)| { widget.text == res::str::auth_sign_in().format() })
+        );
+        assert!(
+            probe
+                .find_by_kind(day_spec::kinds::TEXT_FIELD)
+                .iter()
+                .any(|(_, widget)| widget
+                    .input_traits
+                    .as_ref()
+                    .is_some_and(|traits| traits.purpose == InputPurpose::Password))
+        );
         let login_hosts: Vec<_> = probe
             .find_by_kind(day_spec::kinds::NAV)
             .into_iter()
@@ -430,7 +437,7 @@ mod tests {
 
         state.pin_lock_active.set(true);
         day::reactive::flush_sync();
-        assert!(!probe.state.borrow().widgets.contains_key(&tabs[0].0 .0));
+        assert!(!probe.state.borrow().widgets.contains_key(&tabs[0].0.0));
         state.pin_lock_active.set(false);
         day::reactive::flush_sync();
         assert_eq!(
@@ -444,10 +451,12 @@ mod tests {
 
         state.is_authenticated.set(false);
         day::reactive::flush_sync();
-        assert!(probe
-            .find_by_kind(day_spec::kinds::NAV)
-            .iter()
-            .all(|(_, w)| w.presentation != Some(NavPresentation::Tabs)));
+        assert!(
+            probe
+                .find_by_kind(day_spec::kinds::NAV)
+                .iter()
+                .all(|(_, w)| w.presentation != Some(NavPresentation::Tabs))
+        );
         assert!(!probe.find_by_kind(day_spec::kinds::NAV).is_empty());
         day_core::uninstall_tree();
     }

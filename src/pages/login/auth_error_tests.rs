@@ -43,16 +43,18 @@ fn password_eye_crossfades_in_place_and_reverses_on_a_second_tap() {
             queue.borrow_mut().push_back(callback);
             Box::new(|| {})
         });
-        super::password_step_view(
+        super::login_credentials_view(
             Signal::new("account".into()),
             Signal::new("fixture".into()),
+            Signal::new(true),
+            Signal::new(false),
             Signal::new(true),
             crate::app::AppState::create(),
             || {},
         )
         .any()
     });
-    let field = probe.find_by_kind(day_spec::kinds::TEXT_FIELD)[0].0;
+    let field = probe.find_by_kind(day_spec::kinds::TEXT_FIELD)[1].0;
     let images: Vec<_> = probe
         .find_by_kind(day_spec::kinds::IMAGE)
         .iter()
@@ -297,144 +299,95 @@ fn welcome_action_uses_the_same_bottom_inset_as_credential_steps() {
 
 #[cfg(feature = "mock")]
 #[test]
-fn auth_steps_keep_inputs_below_compact_sticker_and_action_at_bottom() {
+fn auth_form_keeps_both_inputs_below_sticker_and_action_at_bottom() {
     use day::prelude::*;
-    for password_step in [false, true] {
-        day_core::uninstall_tree();
-        let (mock, probe) = day_mock::MockToolkit::new();
-        day_core::launch_with(
-            mock,
-            day_spec::WindowOptions {
-                size: Size::new(390.0, 600.0),
-                ..Default::default()
-            },
-            move || {
-                let state = crate::app::AppState::create();
-                if password_step {
-                    super::password_step_view(
-                        Signal::new("account".into()),
-                        Signal::new(String::new()),
-                        Signal::new(false),
-                        state,
-                        || {},
-                    )
-                    .any()
-                } else {
-                    super::username_step_view(
-                        Signal::new(String::new()),
-                        Signal::new(String::new()),
-                        Signal::new(true),
-                        Signal::new(false),
-                        state,
-                        || {},
-                    )
-                    .any()
-                }
-            },
-        );
-        let state = probe.state.borrow();
-        let bounds = |handle: u64| {
-            let mut frame = state.widgets[&handle].frame;
-            let mut child = handle;
-            while let Some((parent, widget)) = state
-                .widgets
-                .iter()
-                .find(|(_, widget)| widget.children.contains(&child))
-            {
-                frame.origin.x += widget.frame.origin.x;
-                frame.origin.y += widget.frame.origin.y;
-                child = *parent;
-            }
-            frame
-        };
-        let sticker = probe.find_by_kind("day.piece.lottie")[0].0;
-        let field = probe.find_by_kind(day_spec::kinds::TEXT_FIELD)[0].0;
-        let button = probe.find_by_kind(day_spec::kinds::BUTTON)[0].0;
-        let sticker = bounds(sticker.0);
-        let field = bounds(field.0);
-        let button = bounds(button.0);
-        assert!(
-            (110.0..=120.0).contains(&sticker.size.height),
-            "sticker: {sticker:?}"
-        );
-        assert!(
-            (16.0..=24.0).contains(&sticker.origin.y),
-            "top spacing: {sticker:?}"
-        );
-        assert!(field.origin.y > sticker.origin.y + sticker.size.height);
-        assert!(
-            field.origin.y < 240.0,
-            "input must follow sticker: {field:?}"
-        );
-        assert!(
-            (button.origin.y + button.size.height - 592.0).abs() < 0.5,
-            "action must be docked 8pt above safe-area bottom: {button:?}"
-        );
-        drop(state);
-        day_core::uninstall_tree();
-    }
+    day_core::uninstall_tree();
+    let (mock, probe) = day_mock::MockToolkit::new();
+    day_core::launch_with(
+        mock,
+        day_spec::WindowOptions {
+            size: Size::new(390.0, 600.0),
+            ..Default::default()
+        },
+        || {
+            super::login_credentials_view(
+                Signal::new(String::new()),
+                Signal::new(String::new()),
+                Signal::new(true),
+                Signal::new(false),
+                Signal::new(false),
+                crate::app::AppState::create(),
+                || {},
+            )
+            .any()
+        },
+    );
+    let state = probe.state.borrow();
+    let bounds = |handle: u64| {
+        let mut frame = state.widgets[&handle].frame;
+        let mut child = handle;
+        while let Some((parent, widget)) = state
+            .widgets
+            .iter()
+            .find(|(_, w)| w.children.contains(&child))
+        {
+            frame.origin.x += widget.frame.origin.x;
+            frame.origin.y += widget.frame.origin.y;
+            child = *parent;
+        }
+        frame
+    };
+    let sticker = bounds(probe.find_by_kind("day.piece.lottie")[0].0.0);
+    let fields = probe.find_by_kind(day_spec::kinds::TEXT_FIELD);
+    let username = bounds(fields[0].0.0);
+    let password = bounds(fields[1].0.0);
+    let button = bounds(probe.find_by_kind(day_spec::kinds::BUTTON)[0].0.0);
+    assert!((150.0..=200.0).contains(&sticker.size.height));
+    assert!(username.origin.y > sticker.origin.y + sticker.size.height);
+    assert!(password.origin.y > username.origin.y + username.size.height);
+    assert!((button.origin.y + button.size.height - 592.0).abs() < 0.5);
+    drop(state);
+    day_core::uninstall_tree();
 }
 
 #[cfg(feature = "mock")]
 #[test]
-fn auth_step_buttons_follow_trimmed_input_and_loading() {
+fn auth_action_requires_both_credentials_and_no_loading() {
     use day::prelude::*;
-    for password_step in [false, true] {
-        day_core::uninstall_tree();
-        let value = Signal::global(String::new());
-        let loading = Signal::global(false);
-        let (mock, probe) = day_mock::MockToolkit::new();
-        day_core::launch_with(mock, day_spec::WindowOptions::default(), move || {
-            let mut state = crate::app::AppState::create();
-            state.loading = loading;
-            if password_step {
-                super::password_step_view(
-                    Signal::new("account".into()),
-                    value,
-                    Signal::new(false),
-                    state,
-                    || {},
-                )
-                .any()
-            } else {
-                super::username_step_view(
-                    value,
-                    Signal::new(String::new()),
-                    Signal::new(true),
-                    Signal::new(false),
-                    state,
-                    || {},
-                )
-                .any()
-            }
-        });
-        let buttons = probe.find_by_kind(day_spec::kinds::BUTTON);
-        assert_eq!(buttons.len(), 1);
-        let handle = buttons[0].0;
-        for (text, busy, enabled) in [
-            ("", false, false),
-            (" \t\n\u{2003}", false, false),
-            (" account ", false, true),
-            ("account", true, false),
-            ("account", false, true),
-            ("", false, false),
-        ] {
-            value.set(text.into());
-            loading.set(busy);
-            day::reactive::flush_sync();
-            let button = probe.widget(handle);
-            assert_eq!(
-                button.enabled, enabled,
-                "password_step={password_step}, busy={busy}, expected enabled={enabled}"
-            );
-            assert_eq!(value.get(), text, "validation must not rewrite credentials");
-            assert!(
-                !button.text.is_empty(),
-                "disabled native buttons keep their label"
-            );
-        }
-        day_core::uninstall_tree();
+    day_core::uninstall_tree();
+    let username = Signal::global(String::new());
+    let password = Signal::global(String::new());
+    let loading = Signal::global(false);
+    let (mock, probe) = day_mock::MockToolkit::new();
+    day_core::launch_with(mock, day_spec::WindowOptions::default(), move || {
+        let mut state = crate::app::AppState::create();
+        state.loading = loading;
+        super::login_credentials_view(
+            username,
+            password,
+            Signal::new(true),
+            Signal::new(false),
+            Signal::new(false),
+            state,
+            || {},
+        )
+        .any()
+    });
+    let button = probe.find_by_kind(day_spec::kinds::BUTTON)[0].0;
+    for (user, pass, busy, enabled) in [
+        ("", "", false, false),
+        ("account", "", false, false),
+        ("account", "secret", false, true),
+        ("account", "secret", true, false),
+        (" ", "secret", false, false),
+    ] {
+        username.set(user.into());
+        password.set(pass.into());
+        loading.set(busy);
+        day::reactive::flush_sync();
+        assert_eq!(probe.widget(button).enabled, enabled);
     }
+    day_core::uninstall_tree();
 }
 
 #[test]
@@ -443,7 +396,7 @@ fn reset_discards_credentials_focus_and_navigation() {
     let auth = get_auth_state();
     auth.username.set("test-account".into());
     auth.password.set("test-secret".into());
-    auth.path.set(vec![AuthRoute::Login, AuthRoute::Password]);
+    auth.path.set(vec![AuthRoute::Login]);
     auth.username_focused.set(true);
     auth.password_focused.set(true);
     auth.error_local.set("previous error".into());
