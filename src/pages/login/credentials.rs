@@ -23,10 +23,13 @@ pub(super) fn username_step_view(
         .log_pos("Auth:UsernameField")
         .on_submit(on_sub);
 
+    #[cfg(feature = "material")]
+    let input_field = input_field.tweak(crate::pages::login::android_input::username);
     let input_field = native_auth_input(input_field, move |node| {
         crate::ios::autofill::username(node, username);
     });
 
+    #[cfg(not(feature = "material"))]
     let input_card = row((
         vector(res::vectors::tab_login)
             .tint({
@@ -60,6 +63,8 @@ pub(super) fn username_step_view(
         }
     })
     .glass_radius(16.0);
+    #[cfg(feature = "material")]
+    let input_card = input_field;
 
     #[cfg(feature = "uikit")]
     let credential_capture = {
@@ -103,7 +108,7 @@ pub(super) fn username_step_view(
             label(res::str::auth_remember())
                 .font(Font::Subheadline)
                 .secondary()
-                .grow(Dimension::Both),
+                .grow(Dimension::Width),
             toggle(remember),
         ))
         .align(VAlign::Center)
@@ -176,8 +181,11 @@ pub(super) fn password_step_view(
 
     let show_password = Signal::new(false);
 
+    #[cfg(not(feature = "material"))]
     let eye_progress = animated_visibility(show_password);
+    #[cfg(not(feature = "material"))]
     let eye_visible = eye_progress.clone();
+    #[cfg(not(feature = "material"))]
     let toggle_eye = zstack((
         vector(res::vectors::eye)
             .tint(Color::hex(0x8E8E93))
@@ -206,10 +214,13 @@ pub(super) fn password_step_view(
         .log_pos("Auth:PasswordField")
         .on_submit(on_submit.clone());
 
+    #[cfg(feature = "material")]
+    let pw_field = pw_field.tweak(crate::pages::login::android_input::password);
     let pw_field = native_auth_input(pw_field, move |node| {
         crate::ios::autofill::password(node, password);
     });
 
+    #[cfg(not(feature = "material"))]
     let input_card = row((
         vector(res::vectors::lock)
             .tint({
@@ -244,6 +255,8 @@ pub(super) fn password_step_view(
         }
     })
     .glass_radius(16.0);
+    #[cfg(feature = "material")]
+    let input_card = pw_field;
 
     let content = column((input_card
         .padding(Insets {

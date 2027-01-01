@@ -37,7 +37,7 @@ uikit = [
     "dep:objc2-local-authentication",
 ]
 mdc = ["material"]
-material = ["day/material", "day-piece-lottie/material", "day-piece-settings/material", "tls-rustls"]
+material = ["day/material", "day-piece-lottie/material", "day-piece-settings/material", "tls-rustls", "dep:day-toolkit-material", "dep:day-platform-android", "dep:linkme"]
 xaml = ["day/xaml", "day-piece-lottie/xaml", "day-piece-webview/xaml", "day-piece-settings/xaml", "tls-rustls"]
 arkui = ["day/arkui", "day-piece-lottie/arkui", "day-piece-webview/arkui", "day-piece-settings/arkui", "tls-rustls"]
 dom = [
@@ -90,6 +90,9 @@ getrandom = { version = "0.4", features = ["wasm_js"], optional = true }
 getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"], optional = true }
 
 day-uikit = { package = "day-toolkit-uikit", version = "=0.7.1", optional = true }
+day-toolkit-material = { version = "=0.7.1", optional = true }
+day-platform-android = { version = "=0.7.1", optional = true }
+linkme = { version = "0.3", optional = true }
 block2 = { version = "0.6", optional = true }
 objc2 = { version = "0.6", optional = true }
 objc2-foundation = { version = "0.3", optional = true, features = ["NSString", "NSURL", "NSArray", "NSDictionary", "NSUserDefaults", "NSError", "NSNotification", "NSPathUtilities"] }

@@ -283,9 +283,23 @@ pub fn modal_window<R: Route, S: Binding<Option<R>>, C: Piece + 'static>(
                     bottom: 6.0,
                     trailing: 0.0,
                 });
-                section((grabber, body)).any()
+                #[cfg(feature = "material")]
+                {
+                    column((grabber, body)).padding(14.0).any()
+                }
+                #[cfg(not(feature = "material"))]
+                {
+                    section((grabber, body)).any()
+                }
             } else {
-                section((body,)).any()
+                #[cfg(feature = "material")]
+                {
+                    column((body,)).padding(14.0).any()
+                }
+                #[cfg(not(feature = "material"))]
+                {
+                    section((body,)).any()
+                }
             };
             let card = if compact {
                 card_surface(sheet_content, true)

@@ -169,7 +169,10 @@ pub(super) fn auth_form(state: AppState, _show_logs: Signal<bool>) -> impl Piece
             AuthRoute::Password => {
                 password_step_view(username, password, password_focused, state, do_login_sub).any()
             }
-        })
+        });
+    #[cfg(feature = "material")]
+    let stack = stack.tweak(crate::pages::login::android_chrome::align_title);
+    let stack = stack
         .id(day::id!(auth_stack))
         .grow(Dimension::Both)
         .background(move || {

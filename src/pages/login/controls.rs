@@ -74,54 +74,69 @@ pub fn auth_toolbar() -> Vec<ToolbarEntry> {
     let _ = get_auth_state().settings_revision.get();
     let theme = day::prefs::get(crate::THEME_KEY);
     let dark = auth_dark_theme();
-    let language = sub_menu(
-        res::str::auth_language().format(),
-        vec![
-            menu_item("RU · Русский")
-                .id(day::id!(auth_language_ru))
-                .checked(locale.starts_with("ru"))
-                .action(|| choose_auth_language("ru")),
-            menu_item("BE · Беларуская")
-                .id(day::id!(auth_language_be))
-                .checked(locale.starts_with("be"))
-                .action(|| choose_auth_language("be")),
-            menu_item("EN · English")
-                .id(day::id!(auth_language_en))
-                .checked(locale.starts_with("en"))
-                .action(|| choose_auth_language("en")),
-        ],
-    )
-    .image("globe");
-    let appearance = sub_menu(
-        res::str::auth_appearance().format(),
-        vec![
-            menu_item(res::str::auth_theme_system().format())
-                .id(day::id!(auth_theme_system))
-                .icon(Symbol::Auto)
-                .checked(!matches!(theme.as_deref(), Some("light" | "dark")))
-                .action(|| choose_auth_theme(None)),
-            menu_item(res::str::auth_theme_light().format())
-                .id(day::id!(auth_theme_light))
-                .icon(Symbol::Light)
-                .checked(theme.as_deref() == Some("light"))
-                .action(|| choose_auth_theme(Some(false))),
-            menu_item(res::str::auth_theme_dark().format())
-                .id(day::id!(auth_theme_dark))
-                .icon(Symbol::Dark)
-                .checked(theme.as_deref() == Some("dark"))
-                .action(|| choose_auth_theme(Some(true))),
-        ],
-    )
-    .icon(if dark { Symbol::Dark } else { Symbol::Light });
-    vec![
+    let language_items = vec![
+        menu_item("RU · Русский")
+            .id(day::id!(auth_language_ru))
+            .checked(locale.starts_with("ru"))
+            .action(|| choose_auth_language("ru")),
+        menu_item("BE · Беларуская")
+            .id(day::id!(auth_language_be))
+            .checked(locale.starts_with("be"))
+            .action(|| choose_auth_language("be")),
+        menu_item("EN · English")
+            .id(day::id!(auth_language_en))
+            .checked(locale.starts_with("en"))
+            .action(|| choose_auth_language("en")),
+    ];
+    let appearance_items = vec![
+        menu_item(res::str::auth_theme_system().format())
+            .id(day::id!(auth_theme_system))
+            .icon(Symbol::Auto)
+            .checked(!matches!(theme.as_deref(), Some("light" | "dark")))
+            .action(|| choose_auth_theme(None)),
+        menu_item(res::str::auth_theme_light().format())
+            .id(day::id!(auth_theme_light))
+            .icon(Symbol::Light)
+            .checked(theme.as_deref() == Some("light"))
+            .action(|| choose_auth_theme(Some(false))),
+        menu_item(res::str::auth_theme_dark().format())
+            .id(day::id!(auth_theme_dark))
+            .icon(Symbol::Dark)
+            .checked(theme.as_deref() == Some("dark"))
+            .action(|| choose_auth_theme(Some(true))),
+    ];
+    #[cfg(feature = "material")]
+    return vec![
         toolbar_menu(
-            day::id!(auth_options),
-            res::str::auth_options(),
-            vec![language, appearance],
+            day::id!(auth_language_menu),
+            res::str::auth_language(),
+            language_items,
         )
-        .icon(Symbol::More)
+        .image("globe".to_string())
         .placement(ToolbarPlacement::Primary),
-    ]
+        toolbar_menu(
+            day::id!(auth_appearance_menu),
+            res::str::auth_appearance(),
+            appearance_items,
+        )
+        .icon(if dark { Symbol::Dark } else { Symbol::Light })
+        .placement(ToolbarPlacement::Primary),
+    ];
+    #[cfg(not(feature = "material"))]
+    {
+        let language = sub_menu(res::str::auth_language().format(), language_items).image("globe");
+        let appearance = sub_menu(res::str::auth_appearance().format(), appearance_items)
+            .icon(if dark { Symbol::Dark } else { Symbol::Light });
+        vec![
+            toolbar_menu(
+                day::id!(auth_options),
+                res::str::auth_options(),
+                vec![language, appearance],
+            )
+            .icon(Symbol::More)
+            .placement(ToolbarPlacement::Primary),
+        ]
+    }
 }
 
 pub(super) fn choose_auth_language(locale: &'static str) {

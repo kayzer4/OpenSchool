@@ -153,6 +153,11 @@ impl Auth {
         let resp3 = client
             .post(format!("{}/Account/Login", oauth_origin))
             .header("Content-Type", "application/x-www-form-urlencoded")
+            // The OAuth form is submitted from its own login page. Its
+            // anti-forgery policy may reject a bare native POST even when
+            // the CSRF field and cookie are valid.
+            .header("Origin", &oauth_origin)
+            .header("Referer", &login_page_url)
             .form(&params)
             .send()
             .map_err(|e| ApiError::from_reqwest("login step 3", &e))?;
@@ -206,7 +211,7 @@ impl Auth {
         validate_https_origin(&resp4_url, "oauth.rios.unibel.by")?;
         let resp4 = client
             .get(&resp4_url)
-            .header("Referer", format!("{}/", oauth_origin))
+            .header("Referer", &login_page_url)
             .send()
             .map_err(|e| ApiError::from_reqwest("login step 4", &e))?;
 

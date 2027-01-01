@@ -1,4 +1,8 @@
 pub mod auth;
+#[cfg(feature = "material")]
+mod android_chrome;
+#[cfg(feature = "material")]
+mod android_input;
 pub(crate) mod lottie_view;
 mod page;
 mod session;

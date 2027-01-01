@@ -111,9 +111,25 @@ pub(super) fn login(
                     crate::ios::keyboard::dismiss();
                 }
                 Err(e) => {
-                    // Log the machine code only: the detail may carry URLs and
-                    // OAuth parameters.
-                    crate::ios::nslog::nslog(&format!("[Auth] login failed: {}", e.kind().code()));
+                    // Report only the fixed flow stage. Error details may carry
+                    // OAuth parameters or server-provided account information.
+                    let stage = match role {
+                        AuthRole::Parent => "parent",
+                        AuthRole::Student => match e.detail().strip_prefix("login step ").and_then(|s| s.chars().next()) {
+                            Some('1') => "student-1",
+                            Some('2') => "student-2",
+                            Some('3') => "student-3",
+                            Some('4') => "student-4",
+                            Some('5') => "student-5",
+                            Some('6') => "student-6",
+                            Some('7') => "student-7",
+                            _ => "student-unknown",
+                        },
+                        AuthRole::Teacher => "teacher",
+                    };
+                    crate::ios::nslog::nslog(&format!(
+                        "[Auth] login failed: {} stage={stage}", e.kind().code()
+                    ));
                     // The attempt failed, so no stale session may survive it.
                     logout_keys();
                     state.error_msg.set(e.to_string());
