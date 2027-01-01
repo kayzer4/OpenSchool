@@ -3,6 +3,22 @@ use crate::error::{ApiError, ApiErrorKind, ApiResult};
 pub const BASE_URL: &str = "https://diary.e-schools.by";
 pub(crate) const MAX_RAW_BODY_BYTES: u64 = 10 * 1024 * 1024;
 
+/// The diary gateway rejects otherwise valid native requests without
+/// Accept-Language or a same-origin Referer (HTTP 403 during sign-in).
+pub(crate) fn gateway_headers() -> reqwest::header::HeaderMap {
+    use reqwest::header::{ACCEPT_LANGUAGE, REFERER, HeaderMap, HeaderValue};
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        ACCEPT_LANGUAGE,
+        HeaderValue::from_static("ru-RU,ru;q=0.9,en;q=0.8"),
+    );
+    headers.insert(
+        REFERER,
+        HeaderValue::from_static("https://diary.e-schools.by/"),
+    );
+    headers
+}
+
 pub fn validate_and_build_url(path: &str) -> ApiResult<String> {
     if path.starts_with("http://") || path.starts_with("https://") {
         let url = reqwest::Url::parse(path)
@@ -34,8 +50,8 @@ pub fn validate_and_build_url(path: &str) -> ApiResult<String> {
 }
 
 pub fn build_client(token: &str) -> ApiResult<reqwest::blocking::Client> {
-    use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
-    let mut headers = HeaderMap::new();
+    use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
+    let mut headers = gateway_headers();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     let authorization = authorization_value(token);
     if !authorization.is_empty()
@@ -261,7 +277,23 @@ pub fn change_parent_password(
 
 #[cfg(test)]
 mod auth_header_tests {
-    use super::{authorization_value, build_client, read_limited, validate_and_build_url};
+    use super::{
+        authorization_value, build_client, gateway_headers, read_limited, validate_and_build_url,
+    };
+
+    #[test]
+    fn gateway_headers_are_valid() {
+        use reqwest::header::{ACCEPT_LANGUAGE, REFERER};
+
+        assert_eq!(
+            gateway_headers().get(ACCEPT_LANGUAGE).unwrap(),
+            "ru-RU,ru;q=0.9,en;q=0.8"
+        );
+        assert_eq!(
+            gateway_headers().get(REFERER).unwrap(),
+            "https://diary.e-schools.by/"
+        );
+    }
 
     #[test]
     fn access_tokens_are_sent_in_the_format_returned_by_the_api() {

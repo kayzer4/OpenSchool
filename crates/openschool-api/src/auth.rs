@@ -91,6 +91,7 @@ impl Auth {
 
     pub fn login_student_blocking(&self, username: &str, password: &str) -> ApiResult<Token> {
         let client = reqwest::blocking::Client::builder()
+            .default_headers(blocking::gateway_headers())
             .cookie_store(true)
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(UA)
@@ -341,6 +342,7 @@ impl Auth {
 
     pub fn login_parent_blocking(&self, username: &str, password: &str) -> ApiResult<Token> {
         let client = reqwest::blocking::Client::builder()
+            .default_headers(blocking::gateway_headers())
             .timeout(std::time::Duration::from_secs(15))
             .user_agent(UA)
             // Credentials must never be replayed to a location supplied by a
@@ -457,6 +459,7 @@ impl Default for Auth {
 
 pub fn refresh_access_token(refresh_token: &str) -> ApiResult<(String, String)> {
     let client = reqwest::blocking::Client::builder()
+        .default_headers(blocking::gateway_headers())
         .timeout(std::time::Duration::from_secs(15))
         // A refresh token is a credential too. Do not follow an arbitrary
         // redirect while this request body is in flight.
